@@ -438,6 +438,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 666214,Joey Wentz,144,Atlanta Braves,ATL,P,Pitcher,L,L
 595777,Jurickson Profar,144,Atlanta Braves,ATL,LF,Outfielder,S,R
 621566,Matt Olson,144,Atlanta Braves,ATL,1B,First Base,L,R
+643289,Mauricio Dubón,144,Atlanta Braves,ATL,LF,Outfielder,R,R
 671739,Michael Harris II,144,Atlanta Braves,ATL,CF,Outfielder,L,L
 573262,Mike Yastrzemski,144,Atlanta Braves,ATL,LF,Outfielder,L,L
 680730,Mitchell Parker,144,Atlanta Braves,ATL,P,Pitcher,L,L
@@ -451,6 +452,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 669221,Sean Murphy,144,Atlanta Braves,ATL,C,Catcher,R,R
 680885,Spencer Schwellenbach,144,Atlanta Braves,ATL,P,Pitcher,R,R
 675911,Spencer Strider,144,Atlanta Braves,ATL,P,Pitcher,R,R
+641816,Tyler Mahle,144,Atlanta Braves,ATL,P,Pitcher,R,R
 700413,Tyler Uberstine,144,Atlanta Braves,ATL,P,Pitcher,R,R
 682989,Victor Mederos,144,Atlanta Braves,ATL,P,Pitcher,R,R
 643217,Andrew Benintendi,145,Chicago White Sox,CWS,DH,Designated Hitter,L,L
@@ -677,6 +679,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 669704,Kade Strowd,109,Arizona Diamondbacks,AZ,P,Pitcher,R,R
 606466,Ketel Marte,109,Arizona Diamondbacks,AZ,2B,Second Base,S,R
 684442,Kohl Drake,109,Arizona Diamondbacks,AZ,P,Pitcher,L,L
+678537,Kona Takahashi,109,Arizona Diamondbacks,AZ,P,Pitcher,R,R
 663457,Lars Nootbaar,109,Arizona Diamondbacks,AZ,LF,Outfielder,L,R
 694410,LuJames Groover,109,Arizona Diamondbacks,AZ,1B,First Base,R,R
 518876,Merrill Kelly,109,Arizona Diamondbacks,AZ,P,Pitcher,R,R
@@ -715,6 +718,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 680694,Kyle Bradish,110,Baltimore Orioles,BAL,P,Pitcher,R,R
 694370,Levi Wells,110,Baltimore Orioles,BAL,P,Pitcher,R,R
 801725,Luis De León,110,Baltimore Orioles,BAL,P,Pitcher,L,L
+673357,Luis Robert Jr.,110,Baltimore Orioles,BAL,CF,Outfielder,R,R
 702650,Michael Forret,110,Baltimore Orioles,BAL,P,Pitcher,L,R
 815148,Nestor German,110,Baltimore Orioles,BAL,P,Pitcher,R,R
 694345,Patrick Reilly,110,Baltimore Orioles,BAL,P,Pitcher,R,R
@@ -859,6 +863,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 682982,Daniel Espino,114,Cleveland Guardians,CLE,P,Pitcher,R,R
 682177,Daniel Schneemann,114,Cleveland Guardians,CLE,CF,Outfielder,L,R
 681870,Erik Sabrowski,114,Cleveland Guardians,CLE,P,Pitcher,R,L
+656492,Foster Griffin,114,Cleveland Guardians,CLE,P,Pitcher,R,L
 680916,Franco Aleman,114,Cleveland Guardians,CLE,P,Pitcher,R,R
 668909,Gavin Williams,114,Cleveland Guardians,CLE,P,Pitcher,L,R
 683769,Hunter Gaddis,114,Cleveland Guardians,CLE,P,Pitcher,R,R
@@ -866,7 +871,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 666176,Jo Adell,114,Cleveland Guardians,CLE,RF,Outfielder,R,R
 676282,Joey Cantillo,114,Cleveland Guardians,CLE,P,Pitcher,L,L
 608070,José Ramírez,114,Cleveland Guardians,CLE,3B,Third Base,S,R
-677588,José Tena,114,Cleveland Guardians,CLE,DH,Designated Hitter,L,R
 683235,Justin Campbell,114,Cleveland Guardians,CLE,P,Pitcher,L,R
 696135,Kahlil Watson,114,Cleveland Guardians,CLE,RF,Outfielder,L,R
 687627,Kody Huff,114,Cleveland Guardians,CLE,C,Catcher,R,R
