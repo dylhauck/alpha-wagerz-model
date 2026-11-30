@@ -303,6 +303,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 692437,Winston Santos,140,Texas Rangers,TEX,P,Pitcher,R,R
 694671,Wyatt Langford,140,Texas Rangers,TEX,LF,Outfielder,R,R
 680718,Addison Barger,141,Toronto Blue Jays,TOR,RF,Outfielder,L,R
+670970,Adrian Morejon,141,Toronto Blue Jays,TOR,P,Pitcher,L,L
 672386,Alejandro Kirk,141,Toronto Blue Jays,TOR,C,Catcher,R,R
 665926,Andrés Giménez,141,Toronto Blue Jays,TOR,SS,Shortstop,L,R
 623993,Anthony Santander,141,Toronto Blue Jays,TOR,RF,Outfielder,S,R
@@ -320,6 +321,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 656302,Dylan Cease,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
 676391,Ernie Clement,141,Toronto Blue Jays,TOR,2B,Second Base,R,R
 814005,Jake Bloss,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
+665862,Jazz Chisholm Jr.,141,Toronto Blue Jays,TOR,2B,Second Base,L,R
 804619,John Klein,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
 682729,Jonatan Clase,141,Toronto Blue Jays,TOR,LF,Outfielder,S,R
 621244,José Berríos,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
@@ -508,6 +510,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 803244,Eliazar Dishmey,146,Miami Marlins,MIA,P,Pitcher,R,R
 665923,Esteury Ruiz,146,Miami Marlins,MIA,RF,Outfielder,R,R
 691587,Eury Pérez,146,Miami Marlins,MIA,P,Pitcher,R,R
+596142,Gary Sánchez,146,Miami Marlins,MIA,C,Catcher,R,R
 665052,Griffin Conine,146,Miami Marlins,MIA,RF,Outfielder,L,R
 681715,Heriberto Hernández,146,Miami Marlins,MIA,LF,Outfielder,R,R
 689476,Jace Beck,146,Miami Marlins,MIA,P,Pitcher,R,R
@@ -918,6 +921,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 685326,McCade Brown,115,Colorado Rockies,COL,P,Pitcher,R,R
 666160,Mickey Moniak,115,Colorado Rockies,COL,LF,Outfielder,L,R
 693308,Nick Frasso,115,Colorado Rockies,COL,P,Pitcher,R,R
+663776,Patrick Sandoval,115,Colorado Rockies,COL,P,Pitcher,L,L
 663372,Ryan Feltner,115,Colorado Rockies,COL,P,Pitcher,R,R
 690022,Ryan Ritter,115,Colorado Rockies,COL,SS,Shortstop,R,R
 694514,Sterlin Thompson,115,Colorado Rockies,COL,RF,Outfielder,L,R
