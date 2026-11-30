@@ -131,6 +131,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 669923,George Kirby,136,Seattle Mariners,SEA,P,Pitcher,R,R
 687529,Grant McCray,136,Seattle Mariners,SEA,CF,Outfielder,L,R
 676755,Isaac Mattson,136,Seattle Mariners,SEA,P,Pitcher,R,R
+681252,Jack Anderson,136,Seattle Mariners,SEA,P,Pitcher,R,R
 663704,James McArthur,136,Seattle Mariners,SEA,P,Pitcher,R,R
 640902,Jhonny Pereda,136,Seattle Mariners,SEA,C,Catcher,R,R
 647304,Josh Naylor,136,Seattle Mariners,SEA,1B,First Base,L,L
@@ -272,6 +273,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 687239,Ben Peoples,140,Texas Rangers,TEX,P,Pitcher,L,R
 607043,Brandon Nimmo,140,Texas Rangers,TEX,RF,Outfielder,L,R
 695508,Cam Cauley,140,Texas Rangers,TEX,CF,Outfielder,R,R
+656775,Cedric Mullins,140,Texas Rangers,TEX,CF,Outfielder,L,L
 681217,Chase Silseth,140,Texas Rangers,TEX,P,Pitcher,R,R
 674003,Cody Bradford,140,Texas Rangers,TEX,P,Pitcher,L,L
 683227,Cody Freeman,140,Texas Rangers,TEX,3B,Third Base,R,R
@@ -283,6 +285,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 694497,Evan Carter,140,Texas Rangers,TEX,CF,Outfielder,L,R
 677649,Ezequiel Duran,140,Texas Rangers,TEX,SS,Shortstop,R,R
 686560,Gavin Collyer,140,Texas Rangers,TEX,P,Pitcher,R,R
+802686,Hayden Harris,140,Texas Rangers,TEX,P,Pitcher,L,L
 683004,Jack Leiter,140,Texas Rangers,TEX,P,Pitcher,R,R
 656641,Jacob Latz,140,Texas Rangers,TEX,P,Pitcher,R,L
 594798,Jacob deGrom,140,Texas Rangers,TEX,P,Pitcher,L,R
@@ -294,6 +297,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 677958,Kumar Rocker,140,Texas Rangers,TEX,P,Pitcher,R,R
 699214,Leandro Lopez,140,Texas Rangers,TEX,P,Pitcher,R,R
 681351,Logan O'Hoppe,140,Texas Rangers,TEX,DH,Designated Hitter,R,R
+670042,Luke Raley,140,Texas Rangers,TEX,RF,Outfielder,L,R
 669022,MacKenzie Gore,140,Texas Rangers,TEX,P,Pitcher,L,L
 671305,Michel Otañez,140,Texas Rangers,TEX,P,Pitcher,R,R
 543135,Nathan Eovaldi,140,Texas Rangers,TEX,P,Pitcher,R,R
@@ -483,9 +487,9 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 678246,Miguel Vargas,145,Chicago White Sox,CWS,3B,Third Base,R,R
 678024,Mike Vasil,145,Chicago White Sox,CWS,P,Pitcher,L,R
 808959,Munetaka Murakami,145,Chicago White Sox,CWS,1B,First Base,L,R
+607259,Nick Martinez,145,Chicago White Sox,CWS,P,Pitcher,L,R
 702273,Noah Schultz,145,Chicago White Sox,CWS,P,Pitcher,L,L
 672860,Prelander Berroa,145,Chicago White Sox,CWS,P,Pitcher,R,R
-807747,Rikuu Nishida,145,Chicago White Sox,CWS,RF,Outfielder,L,R
 803011,Sam Antonacci,145,Chicago White Sox,CWS,LF,Outfielder,L,R
 680732,Sean Burke,145,Chicago White Sox,CWS,P,Pitcher,R,R
 807743,Sean Sullivan,145,Chicago White Sox,CWS,P,Pitcher,R,L
@@ -495,6 +499,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 671976,Tristan Peters,145,Chicago White Sox,CWS,CF,Outfielder,L,R
 699823,Tyler Davis,145,Chicago White Sox,CWS,P,Pitcher,R,R
 805326,Tyler Schweitzer,145,Chicago White Sox,CWS,P,Pitcher,L,L
+621438,Tyrone Taylor,145,Chicago White Sox,CWS,LF,Outfielder,R,R
 703151,William Bergolla Jr.,145,Chicago White Sox,CWS,2B,Second Base,L,R
 800049,Adam Mazur,146,Miami Marlins,MIA,P,Pitcher,R,R
 682663,Agustín Ramírez,146,Miami Marlins,MIA,DH,Designated Hitter,R,R
@@ -549,7 +554,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 693645,Cam Schlittler,147,New York Yankees,NYY,P,Pitcher,R,R
 801739,Carlos Lagrange,147,New York Yankees,NYY,P,Pitcher,R,R
 607074,Carlos Rodón,147,New York Yankees,NYY,P,Pitcher,L,L
-694633,Chase Hampton,147,New York Yankees,NYY,P,Pitcher,R,R
 657376,Clarke Schmidt,147,New York Yankees,NYY,P,Pitcher,R,R
 641355,Cody Bellinger,147,New York Yankees,NYY,LF,Outfielder,L,L
 670280,David Bednar,147,New York Yankees,NYY,P,Pitcher,L,R
@@ -569,6 +573,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 682617,Marco Luciano,147,New York Yankees,NYY,SS,Shortstop,R,R
 608331,Max Fried,147,New York Yankees,NYY,P,Pitcher,L,L
 680474,Max Schuemann,147,New York Yankees,NYY,LF,Outfielder,R,R
+691769,Philip Abner,147,New York Yankees,NYY,P,Pitcher,L,L
 641857,Ryan McMahon,147,New York Yankees,NYY,3B,Third Base,L,R
 677960,Ryan Weathers,147,New York Yankees,NYY,P,Pitcher,R,L
 682987,Spencer Jones,147,New York Yankees,NYY,CF,Outfielder,L,L
@@ -1123,7 +1128,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 683083,Nasim Nuñez,120,Washington Nationals,WSH,2B,Second Base,S,R
 801501,Nate Furman,120,Washington Nationals,WSH,2B,Second Base,L,R
 687377,Orlando Ribalta,120,Washington Nationals,WSH,P,Pitcher,R,R
-691769,Philip Abner,120,Washington Nationals,WSH,P,Pitcher,L,L
 665665,Reiver Sanmartin,120,Washington Nationals,WSH,P,Pitcher,L,L
 683000,Riley Cornelio,120,Washington Nationals,WSH,P,Pitcher,R,R
 805809,Travis Sykora,120,Washington Nationals,WSH,P,Pitcher,R,R
