@@ -24,6 +24,9 @@ def run():
             project(fight, fighters, weights)
             project_outcomes(fight, outcome_state)
             fight["comparison"] = [lookup.get(fight["fighter_"+side+"_id"]) for side in ("a","b")]
+    from providers.ufc.availability import verified_reports, apply_reports
+    reports = verified_reports(cards)
+    apply_reports(cards,reports)
     from providers.ufc.markets import markets
     try:
         quotes = markets(cards, outcome_state)
@@ -33,7 +36,7 @@ def run():
     now = datetime.now(timezone.utc).isoformat()
     for event in cards:
         for fight in event["fights"]:
-            fight["markets"] = quotes.get(fight["id"], [])
+            fight["markets"] = quotes.get(fight["id"], []) if fight["status"] == "scheduled" else []
     for index, directory in ((0, WEB), (1, WEB / "next")):
         slate = cards[index]["fights"] if len(cards) > index else []
         games = [{"game_id": f["id"], "away_team": f["fighter_a"], "home_team": f["fighter_b"],
@@ -53,7 +56,8 @@ def run():
         write(WEB / "official_rankings.json", official_rankings())
     except Exception as exc:
         print("Official UFC rankings unavailable:", type(exc).__name__, flush=True)
-    write(WEB / "changes.json", {"updated_at":now,"changes":changes})
+    write(WEB / "changes.json", {"updated_at":now,"changes":changes,"confirmed_reports":reports})
+    write(WEB / "injuries.json", {"updated_at":now,"injuries":reports})
     write(WEB / "model_status.json", diagnostics)
     print("UFC updated:",collected,"of",total,"historical events;",len(cards),"upcoming events;",diagnostics,flush=True)
 
