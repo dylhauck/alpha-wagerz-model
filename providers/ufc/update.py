@@ -8,12 +8,23 @@ from providers.ufc.feed import publish_verified_feed
 
 def run():
     history, collected, total = collect_history()
-    cards = collect_upcoming()
-    from providers.ufc.schedule import fetch_cards, enrich
+    from providers.ufc.schedule import fetch_cards, enrich, fallback_cards
+    espn=[]
     try:
-        enrich(cards, fetch_cards())
+        espn=fetch_cards()
     except Exception as exc:
         print("UFC schedule cross-check unavailable:",type(exc).__name__,flush=True)
+    try:
+        cards=collect_upcoming()
+    except Exception as exc:
+        print("UFCStats schedule unavailable:",type(exc).__name__,flush=True)
+        cards=[]
+    if cards:
+        enrich(cards,espn)
+    elif espn:
+        cards=fallback_cards(espn,history)
+    else:
+        raise RuntimeError("No verified UFC upcoming schedule source available")
     from providers.ufc.attributes import physical, official_rankings
     from providers.ufc.outcomes import fit_outcomes, project_outcomes
     fighters, weights, diagnostics = fit(history, physical())
