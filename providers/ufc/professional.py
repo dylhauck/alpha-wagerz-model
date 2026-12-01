@@ -18,6 +18,7 @@ from scipy.optimize import minimize_scalar
 from providers.ufc.collect import CACHE, read, write
 from providers.ufc.model import name_key, method_group, fit_win_cohort
 from providers.ufc.methods import METHODS, distribution, temper, base_rate
+from providers.ufc.career_profiles import height
 from bs4 import BeautifulSoup
 
 BASE = "https://www.sherdog.com"
@@ -81,7 +82,15 @@ def parse_history(page, name, source):
         if item:
             match=re.search(r"\d+",item.get_text(" ",strip=True))
             if match and counts[key]!=int(match[0]):return None
-    return {"name":name,"source":source,"bouts":bouts}
+    physical={}
+    h=page.select_one('[itemprop="height"]')
+    if h:
+        physical["height_in"]=height(h.get_text(" ",strip=True))
+    dob=page.select_one('[itemprop="birthDate"]')
+    if dob:
+        try:physical["dob"]=datetime.strptime(dob.get_text(" ",strip=True),"%b %d, %Y").date().isoformat()
+        except ValueError:pass
+    return {"name":name,"source":source,"bouts":bouts,"physical":physical}
 
 def fetch_sherdog(name, old=None):
     candidates=[]
@@ -277,6 +286,12 @@ def refresh(cards, history, lookup, training_limit=20):
         row["career_stats"]=s
         row["career_history"]=bouts[-20:]
         row["career_history_source"]=p["source"]
+        physical=row.setdefault("physical",{})
+        sources=row.setdefault("physical_sources",{})
+        for key,value in p.get("physical",{}).items():
+            if value is not None and physical.get(key) is None:
+                physical[key]=value
+                sources[key]=p["source"]
         if not row.get("career_record") or "espn.com" in row.get("career_record_source",""):
             row["career_record"]={k:s[k] for k in ("wins","losses","draws","no_contests")}
             row["career_record_source"]=p["source"]
@@ -329,7 +344,7 @@ def project_career(f, state, lookup):
     if not state:return
     profiles,points,names,models,_,_=state
     a,b=f["fighter_a_id"],f["fighter_b_id"];when=f["date"]
-    if not all(i in profiles and lookup.get(i,{}).get("career_stats") for i in (a,b)):return
+    if not all(i in profiles and lookup.get(i,{}).get("career_history_source") for i in (a,b)):return
     ra,rb=past_rating(a,when,points),past_rating(b,when,points)
     group="newcomer" if ra is None or rb is None else "experienced"
     # Preserve the established model unless the new cohort has passed its own holdout.
@@ -367,7 +382,7 @@ def project_career_methods(f,state,lookup):
     if not state or f.get("outcomes") or f.get("win_probability_a") is None:return
     profiles,_,_,_,t,prior=state
     a,b=f["fighter_a_id"],f["fighter_b_id"]
-    if t is None or not all(i in profiles and lookup.get(i,{}).get("career_stats") for i in (a,b)):return
+    if t is None or not all(i in profiles and lookup.get(i,{}).get("career_history_source") for i in (a,b)):return
     out={}
     for side,w,l in (("a",a,b),("b",b,a)):
         p=temper(career_method(profiles[w],profiles[l],f["date"],prior),t)
