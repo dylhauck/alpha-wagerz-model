@@ -6,12 +6,15 @@ records. No career performance averages are substituted for net fight rates.
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import re
+import unicodedata
 import requests
 from providers.ufc.collect import CACHE, read, write, soup
 from providers.ufc.model import name_key
 
 FIGHTCENTER = "https://site.web.api.espn.com/apis/common/v3/sports/mma/ufc/fightcenter/"
 UFCSTATS = "http://ufcstats.com/fighter-details/"
+OFFICIAL = "https://www.ufc.com/athlete/"
+OFFICIAL_ALT = "https://us.ufcespanol.com/athlete/"
 
 def record(value):
     match = re.fullmatch(r"(?:Record:\s*)?(\d+)\s*-\s*(\d+)\s*-\s*(\d+)(?:\s*\(\s*(\d+)\s*NC\s*\))?", str(value or "").strip(), re.I)
@@ -53,9 +56,20 @@ def espn_profile(c, source):
 def merge(target, incoming):
     if not incoming:
         return
-    if incoming.get("career_record") and (not target.get("career_record") or incoming.get("career_record_source","").startswith(UFCSTATS)):
+    def priority(source):
+        source = source or ""
+        if source.startswith((OFFICIAL, OFFICIAL_ALT)):
+            return 3
+        if source.startswith((UFCSTATS, "https://ufcstats.com/fighter-details/")):
+            return 2
+        return 1
+    if incoming.get("career_record") and (not target.get("career_record") or priority(incoming.get("career_record_source")) >= priority(target.get("career_record_source"))):
         target["career_record"] = incoming["career_record"]
         target["career_record_source"] = incoming["career_record_source"]
+        if incoming.get("career_record_as_of"):
+            target["career_record_as_of"] = incoming["career_record_as_of"]
+        else:
+            target.pop("career_record_as_of", None)
     physical = target.setdefault("physical", {})
     sources = target.setdefault("physical_sources", {})
     for k,v in incoming.get("physical", {}).items():
@@ -106,6 +120,56 @@ def ufcstats_profile(fid, expected_name):
         print("UFC fighter profile unavailable:", expected_name, type(exc).__name__, flush=True)
         return None
 
+def official_profile_page(page, expected_name, source):
+    # A record in an opponent's fight-history card is not this fighter's record.
+    if not any(name_key(h.get_text(" ", strip=True)) == name_key(expected_name)
+               for h in page.select("h1")):
+        return None
+    header = page.select_one(".c-hero__headline-suffix")
+    text = header.get_text(" ", strip=True) if header else page.get_text(" ", strip=True)
+    match = re.search(r"\b(\d+\s*-\s*\d+\s*-\s*\d+)\s*\(\s*W\s*-\s*L\s*-\s*D\s*\)", text, re.I)
+    if not match and header:
+        match = re.search(r"\b(\d+\s*-\s*\d+\s*-\s*\d+)\s*\(\s*W\s*-\s*L\s*-\s*D\s*\)", page.get_text(" ", strip=True), re.I)
+    p = {}
+    for label in page.select(".c-bio__field--label"):
+        value = label.find_next_sibling()
+        if not value:
+            continue
+        k = label.get_text(" ", strip=True).lower().rstrip(":")
+        v = value.get_text(" ", strip=True)
+        if k == "height":
+            p["height_in"] = height(v) or reach(v)
+        elif k == "reach":
+            p["reach_in"] = reach(v)
+        elif k == "stance":
+            p["stance"] = stance(v)
+    return {"career_record":record(match[1]) if match else None,
+            "career_record_source":source, "physical":p, "physical_source":source,
+            "career_record_as_of":datetime.now(timezone.utc).date().isoformat()}
+
+def official_profile(name):
+    normalized = unicodedata.normalize("NFKD", name).encode("ascii","ignore").decode().lower()
+    slug = re.sub(r"[^a-z0-9]+","-",normalized).strip("-")
+    # The official site publishes the full professional record, including
+    # regional promotions. ESPN may carry only a partial fight history.
+    for base in (OFFICIAL, OFFICIAL_ALT):
+        source = base + slug
+        try:
+            profile = official_profile_page(soup(source), name, source)
+            if profile and profile.get("career_record"):
+                return profile
+        except (requests.RequestException, ValueError, TypeError):
+            continue
+    return None
+
+def fetch_profile(fid, name, need_physical):
+    result = {}
+    official = official_profile(name)
+    merge(result, official)
+    if not result.get("career_record") or any(k not in result.get("physical", {}) for k in need_physical):
+        merge(result, ufcstats_profile(fid, name))
+    return result
+
 def enrich_profiles(cards, events, lookup):
     """Only exact fighter-pair matches from the corresponding ESPN event."""
     from datetime import date
@@ -140,32 +204,54 @@ def enrich_profiles(cards, events, lookup):
             for side in ("a","b"):
                 fid = f["fighter_"+side+"_id"]
                 name = f["fighter_"+side]
-                row = lookup.setdefault(fid, {"id":fid,"name":name,"wins":None,"losses":None,"other":None,"rating":None,"stats":{},"physical":{}})
+                row = lookup.setdefault(fid, {"id":fid,"name":name,"wins":0,"losses":0,"other":0,"rating":None,"initial_rating":1500.0,"stats":{},"physical":{}})
                 targets[fid] = (row,name)
                 if len(matched)==1:
                     for person in matched[0][1]:
                         if name_key(person["name"])==name_key(name):
                             merge(row,person)
-    # A bounded direct-profile fallback prioritizes absent career records.
-    cache_path = CACHE/"career_profiles_v1.json"
+    # Refresh official career records for every scheduled identity. Do not
+    # silently skip late-card fighters or ESPN-only debutants.
+    cache_path = CACHE/"career_profiles_v2.json"
     cached = read(cache_path,{})
     now = datetime.now(timezone.utc)
     pending = []
     for fid,(row,name) in targets.items():
         previous = cached.get(fid,{})
-        try:
-            if (now-datetime.fromisoformat(previous["updated_at"])).days<1 and name_key(previous["name"])==name_key(name):
-                merge(row,previous["profile"])
-        except (ValueError,KeyError,TypeError):
-            pass
-        if not row.get("career_record") or any(row.get("physical",{}).get(k) is None for k in ("height_in","reach_in","stance")):
-            pending.append((fid,name))
+        fresh = False
+        if name_key(previous.get("name",""))==name_key(name):
+            try:
+                fresh = (now-datetime.fromisoformat(previous["updated_at"])).total_seconds()<86400
+                if fresh:
+                    merge(row,previous["profile"])
+            except (ValueError,KeyError,TypeError):
+                fresh = False
+        missing = tuple(k for k in ("height_in","reach_in","stance") if row.get("physical",{}).get(k) is None)
+        if not fresh or not row.get("career_record") or missing:
+            pending.append((fid,name,missing))
     pending.sort(key=lambda x: bool(targets[x[0]][0].get("career_record")))
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for (fid,name),profile in zip(pending[:24],pool.map(lambda p:ufcstats_profile(*p),pending[:32])):
-            if profile:
-                merge(targets[fid][0],profile)
-                cached[fid] = {"name":name,"updated_at":now.isoformat(),"profile":profile}
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        for (fid,name,_),profile in zip(pending,pool.map(lambda p:fetch_profile(*p),pending)):
+            row = targets[fid][0]
+            if profile.get("career_record") or profile.get("physical"):
+                merge(row,profile)
+                # Retain field-level verified data across transient source failures.
+                prior = cached.get(fid,{})
+                combined = {}
+                if name_key(prior.get("name",""))==name_key(name):
+                    merge(combined,prior.get("profile"))
+                merge(combined,profile)
+                cached[fid] = {"name":name,"updated_at":now.isoformat(),"profile":combined}
+                merge(row,combined)
+            else:
+                prior = cached.get(fid,{})
+                if name_key(prior.get("name",""))==name_key(name):
+                    # Do not overwrite a newly reported record with stale data.
+                    old = prior.get("profile",{})
+                    if not row.get("career_record"):
+                        merge(row,old)
+                    else:
+                        merge(row,{"physical":old.get("physical",{}),"physical_source":old.get("physical_source")})
     write(cache_path,cached)
     return {"scheduled_fighters":len(targets),
             "career_records":sum(bool(row.get("career_record")) for row,_ in targets.values()),
