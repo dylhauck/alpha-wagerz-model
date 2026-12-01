@@ -48,6 +48,11 @@ ALIASES={"sharamagomedov":"sharabutdinmagomedov",
 def name_forms(name):
     t=tokens(name)
     forms={norm(name),"".join(t)}
+    # Providers use "compound surname, compound given name".
+    raw=participant(name)
+    if raw.count(",")==1:
+        last,first=raw.split(",",1)
+        forms.add("".join(tokens(first)+tokens(last)))
     if len(t)>1:
         forms.add("".join(reversed(t)))
         # Last-name-first with multiple given names.
