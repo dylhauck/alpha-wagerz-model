@@ -35,6 +35,7 @@ def run():
     if not cards:
         raise RuntimeError("No parseable upcoming UFC cards from either provider")
     cards.sort(key=lambda e:e["date"])
+    previous = read(WEB / "events.json", {}).get("events", [])
     # Publish schedule independently before optional model or market work.
     # Never attach old probabilities to a newly collected matchup.
     write(ROOT / "events.json", {"events":cards})
@@ -46,7 +47,6 @@ def run():
     outcome_state, outcome_status = fit_outcomes(history)
     diagnostics["finish_model"] = outcome_status
     diagnostics.update(history_events=collected, source_events=total)
-    previous = read(WEB / "events.json", {}).get("events", [])
     changes = reconcile(previous, cards)
     rows = fighter_rows(fighters)
     lookup = {p["id"]:p for p in rows}
