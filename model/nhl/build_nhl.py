@@ -327,11 +327,17 @@ def build_nhl():
         save(subdir, "slate.json", {"date": (today + (timedelta(days=1) if subdir else timedelta())).isoformat(), "games": games})
         save(subdir, "projections.json", {"games": projections})
         save(subdir, "anytime_goals.json", {"games": goal_graphs})
-        save(subdir, "matchup_history.json", {"games": histories})
         save(subdir, "players.json", {"players": player_rows, "goalies": goalie_rows})
         save(subdir, "teams.json", {"teams": team_rows})
         # Injury feed is published by enrichment only after verification.\n        # Never overwrite an existing verified report with an empty placeholder.
         print(f"  NHL {subdir or 'current'}: {len(games)} games, {len(player_rows)} historical skaters", flush=True)
+
+    # Publish matchup history before optional season/career enrichment can exhaust the NHL budget.
+    from .enrichment import build_nhl_matchup_history
+    try:
+        build_nhl_matchup_history((("", today_games), ("next", tomorrow_games)))
+    except Exception as exc:
+        print(f"NHL matchup history unavailable; retaining existing data: {exc}", flush=True)
 
     try:
         from .season_stats import build_nhl_season_stats
@@ -345,7 +351,6 @@ def build_nhl():
         ("injuries", build_nhl_injuries, ()),
         ("anytime goal graph", rebuild_nhl_goal_graphs, ((("", today_games), ("next", tomorrow_games)),)),
         ("career statistics", build_nhl_career_stats, ()),
-        ("matchup history", build_nhl_matchup_history, ((("", today_games), ("next", tomorrow_games)),)),
     ):
         try:
             function(*args)
