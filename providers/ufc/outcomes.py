@@ -51,6 +51,7 @@ def fit_outcomes(history):
     win,loss=defaultdict(Counter),defaultdict(Counter)
     prior=Counter()
     records=[]
+    margins=defaultdict(Counter)
     for f in sorted(history,key=lambda v:(v["date"],v["id"])):
         c=label(f); w=f.get("winner_id")
         if c is None or w not in (f["fighter_a_id"],f["fighter_b_id"]):continue
@@ -60,6 +61,9 @@ def fit_outcomes(history):
             base={k:v/prior.total() for k,v in prior.items()}
             records.append((raw(win[w],loss[loser],defaultdict(float,base),n),CLASSES.index(c),raw(Counter(),Counter(),defaultdict(float,base),n)))
         win[w][c]+=1;loss[loser][c]+=1;prior[c]+=1
+        margin=f.get("decision_margin_abs")
+        if c[0]=="Decision" and n and isinstance(margin,int) and 0<=margin<=3*n*10:
+            margins[n][margin]+=1
     status={"samples":len(records),"validated":False}
     if len(records)<100 or not prior:return None,status
     split=len(records)//2
@@ -71,12 +75,12 @@ def fit_outcomes(history):
     status.update(test_samples=len(records)-split,log_loss=float(test),baseline_log_loss=float(baseline),
                   validated=bool(fit.success and test<baseline))
     base=defaultdict(float,{k:v/prior.total() for k,v in prior.items()})
-    return (win,loss,base,float(fit.x)) if status["validated"] else None,status
+    return (win,loss,base,float(fit.x),margins) if status["validated"] else None,status
 
 def project_outcomes(f,state):
     n=scheduled(f)
     if state is None or n is None or f.get("win_probability_a") is None:return
-    win,loss,prior,t=state
+    win,loss,prior,t,margins=state
     rows=[]
     for side,other in (("a","b"),("b","a")):
         w,l=f["fighter_"+side+"_id"],f["fighter_"+other+"_id"]
@@ -86,5 +90,8 @@ def project_outcomes(f,state):
             if v:
                 rows.append({"side":side,"method":m,"round":r,"half":h,"probability":float(v*f["win_probability_"+side])})
     f["outcomes"]=rows
+    if sum(margins[n].values())>=100:
+        f["decision_margin_distribution"]={str(k):v/sum(margins[n].values()) for k,v in margins[n].items()}
+        f["spread_model_status"]="Historical pooled scorecard-margin baseline; not independently calibrated"
     f["method_probabilities"]={f["fighter_"+s]+" by "+m:sum(x["probability"] for x in rows if x["side"]==s and x["method"]==m) for s in ("a","b") for m in METHODS}
     f["method_model_status"]="Conditional finish model passed held-out log-loss baseline"
