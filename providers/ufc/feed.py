@@ -37,6 +37,22 @@ def publish_verified_feed(source: Path, destination: Path = WEB) -> None:
             a, b = (fight.get("win_probability_a"), fight.get("win_probability_b"))
             if a is not None and b is not None and abs(a + b - 1) > 0.001:
                 raise ValueError("Win probabilities must sum to one")
+            if (a is None) != (b is None):
+                raise ValueError("Win probabilities require both sides")
+            methods = fight.get("method_probabilities")
+            if methods:
+                if a is None or b is None or not isinstance(methods, dict):
+                    raise ValueError("Methods require paired win probabilities")
+                expected = {fight["fighter_"+side]+" by "+method
+                            for side in ("a","b") for method in ("KO/TKO","Submission","Decision")}
+                if set(methods) != expected:
+                    raise ValueError("UFC method probabilities require all six fight outcomes")
+                if any(not isinstance(p,(int,float)) or isinstance(p,bool) or not 0<=p<=1 for p in methods.values()):
+                    raise ValueError("Invalid UFC method probability")
+                for side, probability in (("a",a),("b",b)):
+                    total=sum(methods[fight["fighter_"+side]+" by "+m] for m in ("KO/TKO","Submission","Decision"))
+                    if abs(total-probability)>0.001:
+                        raise ValueError("UFC method probabilities must sum to fighter win probability")
             if fight.get("status") in ("cancelled", "withdrawn") and (a is not None or b is not None):
                 raise ValueError("Withdrawn/cancelled fights cannot carry active projections")
     destination.mkdir(parents=True, exist_ok=True)
