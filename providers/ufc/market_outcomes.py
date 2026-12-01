@@ -35,11 +35,18 @@ def parse_market(fight,kind,row,book,norm,a_home):
                 lose_dec=probability(fight,lambda x:x["side"]!=side and x["method"]=="Decision")
                 p=finish+sum(v*(win_dec*(float(k)+handicap>0)+lose_dec*(-float(k)+handicap>0)) for k,v in dist.items())
             add("spread",fight["fighter_"+side]+" "+format(handicap,"+g")+" points",price,p)
-            if quotes:quotes[-1]["model_status"]="Pooled scorecard baseline; not independently calibrated"
+        for quote in quotes:
+            quote["model_status"]="Pooled scorecard baseline; not independently calibrated"
     elif kind in ("fightdistance","goesthedistance","fighttogothedistance"):
         p=probability(fight,lambda x:x["method"]=="Decision")
-        add("distance","Goes the distance — Yes",row.get("yes"),p)
-        add("distance","Goes the distance — No",row.get("no"),None if p is None else 1-p)
+        label=norm(row.get("label") or row.get("name") or "")
+        if label in ("yes","goesthedistanceyes","fighttogothedistanceyes"):
+            add("distance","Goes the distance — Yes",row.get("odds",row.get("price")),p)
+        elif label in ("no","goesthedistanceno","fighttogothedistanceno"):
+            add("distance","Goes the distance — No",row.get("odds",row.get("price")),None if p is None else 1-p)
+        else:
+            add("distance","Goes the distance — Yes",row.get("yes"),p)
+            add("distance","Goes the distance — No",row.get("no"),None if p is None else 1-p)
     elif kind in ("methodofvictory","winningmethod","methodofwin","roundbetting","winnermethod","winninground"):
         label=str(row.get("name") or row.get("label") or row.get("selection") or "")
         token=norm(label)
