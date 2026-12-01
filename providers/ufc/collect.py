@@ -88,7 +88,9 @@ def event_fights(event, completed=False):
                 "status": "completed" if completed else "scheduled"}
         if completed and len(cells) >= 10:
             status = cells[0].get_text(" ", strip=True).lower().split()
-            item.update(weight_class=cells[6].get_text(" ", strip=True),
+            normalized = {"win":"w","loss":"l","draw":"d","nc":"nc","no contest":"nc"}
+            outcome = "/".join(normalized.get(x,x) for x in status)
+            item.update(outcome=outcome,weight_class=cells[6].get_text(" ", strip=True),
                         method=cells[7].get_text(" ", strip=True),
                         round=cells[8].get_text(strip=True), time=cells[9].get_text(strip=True),
                         winner_id=ids[0] if status in (["win"], ["w"], ["win", "loss"], ["w", "l"]) else None)
