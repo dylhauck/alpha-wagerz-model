@@ -410,9 +410,11 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 663767,Chase Shugart,143,Philadelphia Phillies,PHI,P,Pitcher,L,R
 687515,Colby Thomas,143,Philadelphia Phillies,PHI,RF,Outfielder,R,R
 650911,Cristopher Sánchez,143,Philadelphia Phillies,PHI,P,Pitcher,L,L
+662139,Daulton Varsho,143,Philadelphia Phillies,PHI,CF,Outfielder,L,R
 656537,Derek Hill,143,Philadelphia Phillies,PHI,CF,Outfielder,R,R
 694025,Felix Reyes,143,Philadelphia Phillies,PHI,LF,Outfielder,R,R
 687282,Gabriel Rincones Jr.,143,Philadelphia Phillies,PHI,RF,Outfielder,L,R
+650402,Gleyber Torres,143,Philadelphia Phillies,PHI,2B,Second Base,R,R
 680880,Grant Holman,143,Philadelphia Phillies,PHI,P,Pitcher,R,R
 592663,J.T. Realmuto,143,Philadelphia Phillies,PHI,C,Catcher,R,R
 666200,Jesús Luzardo,143,Philadelphia Phillies,PHI,P,Pitcher,L,L
@@ -428,6 +430,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 689147,Orion Kerkering,143,Philadelphia Phillies,PHI,P,Pitcher,R,R
 805249,Otto Kemp,143,Philadelphia Phillies,PHI,LF,Outfielder,R,R
 665561,Rafael Marchán,143,Philadelphia Phillies,PHI,C,Catcher,S,R
+657656,Ramón Laureano,143,Philadelphia Phillies,PHI,OF,Outfield,R,R
 694376,Shay Whitcomb,143,Philadelphia Phillies,PHI,3B,Third Base,R,R
 621383,Tanner Banks,143,Philadelphia Phillies,PHI,P,Pitcher,R,L
 641835,Tim Mayza,143,Philadelphia Phillies,PHI,P,Pitcher,L,L
