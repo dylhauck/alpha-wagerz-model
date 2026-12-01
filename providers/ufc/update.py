@@ -134,6 +134,20 @@ def run():
         diagnostics.setdefault("market_coverage", {})["status"] = "provider_error"
         print("UFC live odds unavailable:", type(exc).__name__, flush=True)
         quotes = {}
+    # Independent source: selected Odds-API.io bookmakers may list the UFC
+    # fixtures but return no prices. Use ESPN's separate bout-odds feed
+    # for missing moneyline/total markets, not historical or guessed odds.
+    try:
+        from providers.ufc.espn_odds import supplement
+        quotes = supplement(cards, espn, quotes, diagnostics.setdefault("market_coverage", {}))
+    except Exception as exc:
+        diagnostics.setdefault("market_coverage", {})["espn_fallback_error"] = type(exc).__name__
+        print("UFC ESPN odds fallback unavailable:", type(exc).__name__, flush=True)
+    market_coverage=diagnostics.setdefault("market_coverage", {})
+    market_coverage["combined_quoted_fights"]=sum(bool(q) for q in quotes.values())
+    market_coverage["combined_quotes"]=sum(map(len,quotes.values()))
+    market_coverage["combined_status"]="ok" if market_coverage["combined_quotes"] else "no_quotes"
+    print("UFC combined odds:",market_coverage["combined_quoted_fights"],"fights,",market_coverage["combined_quotes"],"quotes",flush=True)
     # Include current debutants in the fighter directory while retaining the
     # established UFC-only rankings contract.
     directory_rows = rows + [p for p in lookup.values() if not p.get("last_fight") and p.get("career_record")]
