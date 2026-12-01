@@ -34,10 +34,17 @@ def unique_fighter_id(candidates, weights, division):
     matches=[fid for fid in candidates if limit is not None and weights.get(fid)==limit]
     return matches[0] if len(matches)==1 else None
 
+def parse_count(value):
+    """Accept integer-valued CSV floats (e.g. 0.0), not missing or fractional counts."""
+    token = str(value).strip().split()
+    if not token or not re.fullmatch(r"\d+(?:\.0+)?", token[0]):
+        raise ValueError("Invalid fight statistic")
+    return int(token[0].split(".")[0])
+
 def bulk_history():
-    cache=CACHE/"bulk_history_v3.json"
+    cache=CACHE/"bulk_history_v4.json"
     old=read(cache,{})
-    fallback=old or read(CACHE/"bulk_history_v2.json",{})
+    fallback=old or read(CACHE/"bulk_history_v3.json",{}) or read(CACHE/"bulk_history_v2.json",{})
     try:
         if (datetime.now(timezone.utc)-datetime.fromisoformat(old["updated_at"])).days<3:
             return old["events"]
@@ -101,7 +108,7 @@ def bulk_history():
                     try:
                         expected=int(row["ROUND"])
                         if set(rows)!={str(i) for i in range(1,expected+1)}:raise ValueError()
-                        values.append(sum(int(v[col].split()[0]) for v in rows.values()))
+                        values.append(sum(parse_count(v[col]) for v in rows.values()))
                     except (ValueError,KeyError,IndexError,TypeError):break
                 if len(values)==2:f[field]=values
             out[eid].append(f)
@@ -109,6 +116,7 @@ def bulk_history():
         print(f"UFC historical CSV parse: {len(events)} source events, {len(results)} results, {len(out)} matched events, {count} matched fights",flush=True)
         coverage=sum("strikes" in f and "takedowns" in f for fights in out.values() for f in fights)
         print(f"UFC historical statistics coverage: {coverage}/{count} fights",flush=True)
+        print("UFC per-stat coverage:", {k:sum(k in f for fights in out.values() for f in fights) for k in ("strikes","takedowns","knockdowns","submission_attempts")}, flush=True)
         if not count or not coverage:raise ValueError("No historical fight results/statistics matched")
         if len(out)<len(fallback.get("events",{})):
             print("UFC retaining larger previous history snapshot",flush=True)
