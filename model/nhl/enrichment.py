@@ -123,57 +123,118 @@ def build_nhl_career_stats():
     print(f"NHL career totals published for {len(covered)} players",flush=True)
 
 def build_nhl_matchup_history(slates):
-    """Build per-player history against each opponent from verified cached NHL boxscores.
-
-    Does not substitute team-v-team final scores for player-v-opponent history.
-    Cached completed games are reused, so this adds no NHL API requests.
-    """
-    cache_dir=DATA/"boxscore_cache"
-    indexed=defaultdict(list)
-    if cache_dir.exists():
-        for path in cache_dir.glob("*.json"):
+    """Fetch completed head-to-head games from NHL club schedules and reuse boxscores."""
+    slates = [(subdir, list(games)) for subdir, games in slates]
+    pairs = {tuple(sorted((g["away"], g["home"]))) for _, games in slates for g in games}
+    if not pairs:
+        for subdir, _ in slates:
+            save(subdir, "matchup_history.json", {"games": []})
+        return
+    today = datetime.now(ZoneInfo("America/Chicago")).date()
+    year = today.year if today.month >= 7 else today.year - 1
+    seasons = [f"{y}{y+1}" for y in (year, year-1, year-2)]
+    # One club per pair is sufficient; reuse schedules across matchups.
+    clubs = {pair[0] for pair in pairs}
+    completed = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        jobs = {pool.submit(fetch, f"club-schedule-season/{club}/{season}"): (club, season)
+                for club in clubs for season in seasons}
+        for job in as_completed(jobs):
             try:
-                box=json.loads(path.read_text(encoding="utf-8"))
-                away=(box.get("awayTeam") or {}).get("abbrev")
-                home=(box.get("homeTeam") or {}).get("abbrev")
-                if not away or not home:continue
-                date=box.get("gameDate") or ""
-                rosters=box.get("playerByGameStats") or {}
-                for side,team,opponent in (("awayTeam",away,home),("homeTeam",home,away)):
-                    roster=rosters.get(side) or {}
-                    for group in ("forwards","defense"):
-                        for player in roster.get(group) or []:
-                            pid=str(player.get("playerId") or "")
-                            if not pid:continue
-                            name=_name(player.get("name"))
-                            indexed[(team,opponent,pid)].append({
-                                "date":date,"player_id":pid,"player":name,"team":team,
-                                "opponent":opponent,"position":player.get("position") or "",
-                                "goals":int(player.get("goals") or 0),
-                                "assists":int(player.get("assists") or 0),
-                                "points":int(player.get("points") or 0),
-                                "shots":int(player.get("sog") or 0)})
-            except (OSError,ValueError,TypeError):continue
-    for subdir,games in slates:
-        output=[]
+                for g in job.result().get("games", []):
+                    pair = tuple(sorted(((g.get("awayTeam") or {}).get("abbrev", ""),
+                                         (g.get("homeTeam") or {}).get("abbrev", ""))))
+                    if pair not in pairs or g.get("gameState") not in ("FINAL", "OFF"):
+                        continue
+                    if g.get("gameType") not in (2, 3) or not g.get("id") or not g.get("gameDate"):
+                        continue
+                    if g["gameDate"] >= today.isoformat():
+                        continue
+                    completed[str(g["id"])] = (pair, g["gameDate"])
+            except Exception as exc:
+                print(f"NHL matchup schedule {jobs[job]} unavailable: {exc}", flush=True)
+    cache_dir = DATA / "boxscore_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    # Bound work per matchup, rather than letting one matchup exhaust the budget.
+    selected = {}
+    for pair in pairs:
+        ids = sorted((gid for gid, (p, _) in completed.items() if p == pair),
+                     key=lambda gid: completed[gid][1], reverse=True)[:8]
+        selected.update({gid: completed[gid] for gid in ids})
+    boxes = {}
+    missing = []
+    for gid in selected:
+        try:
+            box = json.loads((cache_dir / f"{gid}.json").read_text(encoding="utf-8"))
+            if not box.get("playerByGameStats"):
+                raise ValueError("missing player stats")
+            boxes[gid] = box
+        except (OSError, ValueError):
+            missing.append(gid)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        jobs = {pool.submit(fetch, f"gamecenter/{gid}/boxscore"): gid for gid in missing}
+        for job in as_completed(jobs):
+            gid = jobs[job]
+            try:
+                box = job.result()
+                if not box.get("playerByGameStats"):
+                    continue
+                boxes[gid] = box
+                (cache_dir / f"{gid}.json").write_text(json.dumps(box, ensure_ascii=False), encoding="utf-8")
+            except Exception as exc:
+                print(f"NHL matchup boxscore {gid} unavailable: {exc}", flush=True)
+    # Include previously cached completed head-to-head games even if a schedule call failed.
+    for path in cache_dir.glob("*.json"):
+        if path.stem in boxes:
+            continue
+        try:
+            box = json.loads(path.read_text(encoding="utf-8"))
+            pair = tuple(sorted(((box.get("awayTeam") or {}).get("abbrev", ""),
+                                 (box.get("homeTeam") or {}).get("abbrev", ""))))
+            if pair in pairs and box.get("gameState") in ("FINAL", "OFF") and box.get("gameDate", "") < today.isoformat():
+                boxes[path.stem] = box
+        except (OSError, ValueError, TypeError):
+            continue
+    indexed = defaultdict(list)
+    for gid, box in boxes.items():
+        away = (box.get("awayTeam") or {}).get("abbrev")
+        home = (box.get("homeTeam") or {}).get("abbrev")
+        if tuple(sorted((away or "", home or ""))) not in pairs:
+            continue
+        date = box.get("gameDate") or completed.get(gid, (None, ""))[1]
+        if not date or date >= today.isoformat():
+            continue
+        for side, team, opponent in (("awayTeam", away, home), ("homeTeam", home, away)):
+            roster = (box.get("playerByGameStats") or {}).get(side) or {}
+            for group in ("forwards", "defense"):
+                for player in roster.get(group) or []:
+                    pid = str(player.get("playerId") or "")
+                    if not pid or any(player.get(k) is None for k in ("goals", "assists", "points", "sog")):
+                        continue
+                    indexed[(team, opponent, pid)].append({
+                        "date": date, "player": _name(player.get("name")),
+                        "position": player.get("position") or "",
+                        "goals": int(player["goals"]), "assists": int(player["assists"]),
+                        "points": int(player["points"]), "shots": int(player["sog"])})
+    for subdir, games in slates:
+        output = []
         for game in games:
-            away,home=game["away"],game["home"]
-            rows=[]
-            for (team,opponent,pid),appearances in indexed.items():
-                if (team,opponent) not in ((away,home),(home,away)):continue
-                n=len(appearances)
-                rows.append({"player_id":pid,"player":appearances[-1]["player"],
-                             "team":team,"opponent":opponent,"position":appearances[-1]["position"],
-                             "games":n,"goals":sum(p["goals"] for p in appearances),
-                             "assists":sum(p["assists"] for p in appearances),
-                             "points":sum(p["points"] for p in appearances),
-                             "shots":sum(p["shots"] for p in appearances),
-                             "goals_per_game":round(sum(p["goals"] for p in appearances)/n,2),
-                             "shots_per_game":round(sum(p["shots"] for p in appearances)/n,2)})
-            rows.sort(key=lambda p:(p["points"],p["shots"]),reverse=True)
-            output.append({"game_id":game["game_id"],"players":rows})
-        save(subdir,"matchup_history.json",{"games":output})
-    print(f"NHL player matchup history: {len(indexed)} player/opponent records from cached boxscores",flush=True)
+            away, home = game["away"], game["home"]
+            rows = []
+            for (team, opponent, pid), appearances in indexed.items():
+                if (team, opponent) not in ((away, home), (home, away)):
+                    continue
+                appearances.sort(key=lambda p: p["date"], reverse=True)
+                n = len(appearances)
+                totals = {k: sum(p[k] for p in appearances) for k in ("goals", "assists", "points", "shots")}
+                rows.append({"player_id": pid, "player": appearances[0]["player"],
+                             "team": team, "opponent": opponent, "position": appearances[0]["position"],
+                             "games": n, **totals, "goals_per_game": round(totals["goals"]/n, 2),
+                             "shots_per_game": round(totals["shots"]/n, 2)})
+            rows.sort(key=lambda p: (p["points"], p["shots"]), reverse=True)
+            output.append({"game_id": game["game_id"], "players": rows})
+        save(subdir, "matchup_history.json", {"games": output})
+        print(f"NHL {subdir or 'current'} matchup history: {sum(bool(g['players']) for g in output)}/{len(output)} games populated", flush=True)
 
 
 def rebuild_nhl_goal_graphs(slates):
