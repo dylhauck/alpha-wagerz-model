@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch, Mock
-from providers.ufc.espn_odds import find_bout, parse_espn, supplement
+from providers.ufc.espn_odds import find_bout, parse_espn, supplement, parse_fightcenter
 
 class ESPNFallbackTests(unittest.TestCase):
     def setUp(self):
@@ -28,6 +28,20 @@ class ESPNFallbackTests(unittest.TestCase):
         self.event["competitions"][0]["competitors"][0].pop("homeAway")
         self.assertIsNone(find_bout(self.f,self.card,[self.event]))
         self.assertEqual(parse_espn(self.f,{"items":[{"provider":{"name":"Example"},"homeTeamOdds":{"moneyLine":0}}]},False,"test"),[])
+
+    def test_named_card_method_odds(self):
+        self.f["method_probabilities"]={"Shara Magomedov by Submission":.1}
+        m={"hme":{"dspNm":"Sharabutdin Magomedov","bets":{"provider":{"name":"Example sportsbook"},
+                "odds":[{"abbreviation":"SUB","values":[{"odds":"+500"}]},
+                        {"abbreviation":"KO/TKO/DQ","values":[{"odds":"+220"}]}]}},
+           "awy":{"dspNm":"Israel Adesanya"}}
+        q=parse_fightcenter(self.f,m,"test")
+        self.assertEqual(q[0]["pick"],"Shara Magomedov by Submission")
+        self.assertEqual(q[0]["odds"],500)
+        self.assertEqual(q[0]["probability"],.1)
+        self.assertIsNone(q[1]["probability"])
+        m["awy"]["dspNm"]="Other fighter"
+        self.assertEqual(parse_fightcenter(self.f,m,"test"),[])
 
     @patch("providers.ufc.espn_odds.requests.get")
     def test_supplement_only_missing_markets(self,get):
