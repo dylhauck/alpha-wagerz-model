@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import requests
 from bs4 import BeautifulSoup
 
-BASE = "https://ufcstats.com/statistics/events/"
+BASE = "http://ufcstats.com/statistics/events/"
 CACHE = Path("data/cache/ufc")
 ROOT = Path("data/processed/ufc")
 WEB = Path("../alpha-wagerz-web/public/data/ufc")
@@ -35,7 +35,7 @@ def read(path, default):
 
 
 def soup(url):
-    response = requests.get(url.replace("http://", "https://"), timeout=12,
+    response = requests.get(url, timeout=(4, 8),
                             headers={"User-Agent": "AlphaWagerz/1.0"})
     response.raise_for_status()
     return BeautifulSoup(response.text, "html.parser")
@@ -91,7 +91,7 @@ def event_fights(event, completed=False):
             item.update(weight_class=cells[6].get_text(" ", strip=True),
                         method=cells[7].get_text(" ", strip=True),
                         round=cells[8].get_text(strip=True), time=cells[9].get_text(strip=True),
-                        winner_id=ids[0] if status == ["win"] else None)
+                        winner_id=ids[0] if status in (["win"], ["w"], ["win", "loss"], ["w", "l"]) else None)
             for idx, field in [(2, "knockdowns"), (3, "strikes"), (4, "takedowns"), (5, "submission_attempts")]:
                 values = [p.get_text(strip=True) for p in cells[idx].select("p")]
                 if len(values) == 2 and all(v.isdigit() for v in values):
@@ -132,7 +132,7 @@ def collect_history(limit=24):
 def collect_upcoming():
     """Reconcile cards from the current source; removed pairs are not active."""
     cards = []
-    for event in event_index("upcoming")[:8]:
+    for event in sorted(event_index("upcoming"), key=lambda e: e["date"])[:4]:
         fights = event_fights(event)
         # UFCStats provides calendar dates, not verified start times.
         cards.append({**event, "date_only": True, "fights": fights})
