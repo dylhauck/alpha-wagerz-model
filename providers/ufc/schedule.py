@@ -18,6 +18,21 @@ def fetch_cards(days=120):
     if not isinstance(data.get("events"),list):raise ValueError("Invalid ESPN UFC scoreboard")
     return data["events"]
 
+def attach_card_time(fight, bout):
+    """ESPN pre-fight dates are broadcast/card schedule times, not walkout times."""
+    if not bout.get("timeValid") or not bout.get("date"):
+        return
+    try:
+        stamp = datetime.fromisoformat(str(bout["date"]).replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            return
+    except (ValueError, TypeError):
+        return
+    fight["session_start_time"] = stamp.isoformat()
+    fight["session_time_source"] = URL
+    fight.pop("scheduled_time", None)
+
+
 def enrich(cards, events):
     for card in cards:
         date=datetime.fromisoformat(card["date"]).date()
@@ -40,8 +55,7 @@ def enrich(cards, events):
             if rounds in (3,5):
                 fight["scheduled_rounds"]=rounds
                 fight["rounds_source"]=URL
-            if bout.get("timeValid"):
-                fight["scheduled_time"]=start.isoformat()
+            attach_card_time(fight, bout)
             if status.get("name") in ("STATUS_CANCELED","STATUS_CANCELLED","STATUS_POSTPONED","STATUS_SUSPENDED"):
                 fight["status"]="cancelled" if "CANCEL" in status["name"] else "postponed"
                 fight["availability_report"]={"status":fight["status"],"reason":status.get("description") or status["name"],"source":"https://www.espn.com/mma/fightcenter/_/id/"+str(event.get("id"))+"/league/ufc"}
@@ -91,7 +105,7 @@ def fallback_cards(events,history):
                "weight_class":bout.get("type",{}).get("abbreviation"),"source":URL}
             rounds=bout.get("format",{}).get("regulation",{}).get("periods")
             if rounds in (3,5):f["scheduled_rounds"]=rounds;f["rounds_source"]=URL
-            if bout.get("timeValid") and bout.get("date"):f["scheduled_time"]=bout["date"]
+            attach_card_time(f, bout)
             card["fights"].append(f)
         if card["fights"]:cards.append(card)
     return sorted(cards,key=lambda x:x["date"])[:4]
