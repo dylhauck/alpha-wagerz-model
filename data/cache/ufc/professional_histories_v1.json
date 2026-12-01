@@ -1,0 +1,500 @@
+{
+  "859e0dafd04fe1ca": {
+    "name": "Anvarbek Daniyalbekov",
+    "source": "https://fightrec.com/fighters/an/anvarbek-daniyalbekov.html",
+    "bouts": [
+      {
+        "date": "2018-01-19",
+        "opponent": "Taymuraz Guriev",
+        "event": "Northwest League of Combat Sambo - 2018 Welterweight Grand Prix Semifinals",
+        "event_id": "Northwest League of Combat Sambo - 2018 Welterweight Grand Prix Semifinals",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 11.533333333333333
+      },
+      {
+        "date": "2018-02-23",
+        "opponent": "Kishvar Khudoyorov",
+        "event": "Northwest League of Combat Sambo - 2018 Welterweight Grand Prix Final",
+        "event_id": "Northwest League of Combat Sambo - 2018 Welterweight Grand Prix Final",
+        "result": "W",
+        "method": "KO (knee to the body)",
+        "minutes": 6.75
+      },
+      {
+        "date": "2021-08-14",
+        "opponent": "Rustam Amirmetov",
+        "event": "RCC - Intro 15",
+        "event_id": "RCC - Intro 15",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 11.166666666666666
+      },
+      {
+        "date": "2022-12-27",
+        "opponent": "Bekten Zheenbekov",
+        "event": "Velikoross - Velikoross 2",
+        "event_id": "Velikoross - Velikoross 2",
+        "result": "W",
+        "method": "TKO (leg kick)",
+        "minutes": 2.95
+      },
+      {
+        "date": "2023-03-17",
+        "opponent": "Andrey Pulyaev",
+        "event": "North-West Power Alliance - Storm on the Neva",
+        "event_id": "North-West Power Alliance - Storm on the Neva",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 4.15
+      },
+      {
+        "date": "2023-05-25",
+        "opponent": "Yakub Kediev",
+        "event": "ACA YE 35 - ACA Young Eagles 35",
+        "event_id": "ACA YE 35 - ACA Young Eagles 35",
+        "result": "W",
+        "method": "KO (body kick)",
+        "minutes": 1.7
+      },
+      {
+        "date": "2023-10-14",
+        "opponent": "Evgeny Belov",
+        "event": "North-West Power Alliance - Storm on the Neva: Judgment Day",
+        "event_id": "North-West Power Alliance - Storm on the Neva: Judgment Day",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 2.283333333333333
+      },
+      {
+        "date": "2023-12-15",
+        "opponent": "Shamil Tsakuev",
+        "event": "ACA YE 43 - ACA Young Eagles 43",
+        "event_id": "ACA YE 43 - ACA Young Eagles 43",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 9.216666666666667
+      },
+      {
+        "date": "2025-05-07",
+        "opponent": "Jonas Boeno",
+        "event": "North-West Power Alliance - NWPA: World Peace",
+        "event_id": "North-West Power Alliance - NWPA: World Peace",
+        "result": "W",
+        "method": "KO (head kick)",
+        "minutes": 3.7
+      },
+      {
+        "date": "2025-07-24",
+        "opponent": "Imam-Shapi Mukhtarov",
+        "event": "UAE Warriors 62 - Boynazarov vs. Llontop",
+        "event_id": "UAE Warriors 62 - Boynazarov vs. Llontop",
+        "result": "W",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2025-10-04",
+        "opponent": "Christiano Frohlich",
+        "event": "North-West Power Alliance - NWPA: 10",
+        "event_id": "North-West Power Alliance - NWPA: 10",
+        "result": "W",
+        "method": "KO (punch)",
+        "minutes": 6.783333333333333
+      },
+      {
+        "date": "2025-11-15",
+        "opponent": "Abdurakhman Alimagomedov",
+        "event": "UAE Warriors 65 - Silva vs. Oliveira",
+        "event_id": "UAE Warriors 65 - Silva vs. Oliveira",
+        "result": "L",
+        "method": "Disqualification (illegal elbows)",
+        "minutes": 4.85
+      },
+      {
+        "date": "2026-01-30",
+        "opponent": "Marcus Atila",
+        "event": "North-West Power Alliance - NWPA: Defense of Leningrad",
+        "event_id": "North-West Power Alliance - NWPA: Defense of Leningrad",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 2.183333333333333
+      },
+      {
+        "date": "2026-05-06",
+        "opponent": "Valmir da Silva",
+        "event": "North-West Power Alliance - NWPA: World Peace 2026",
+        "event_id": "North-West Power Alliance - NWPA: World Peace 2026",
+        "result": "W",
+        "method": "TKO (doctor stoppage)",
+        "minutes": 10.0
+      },
+      {
+        "date": "2026-08-27",
+        "opponent": "Sergey Martynov",
+        "event": "Fight Nights 140 - Gairbekov vs. Bachun",
+        "event_id": "Fight Nights 140 - Gairbekov vs. Bachun",
+        "result": "W",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      }
+    ],
+    "updated_at": "2026-12-01T21:23:54.285267+00:00"
+  },
+  "294aa73dbf37d281": {
+    "name": "Bruno Silva",
+    "source": "https://fightrec.com/fighters/br/bruno-silva.html",
+    "bouts": [
+      {
+        "date": "2010-06-05",
+        "opponent": "Junior Eladio",
+        "event": "CN - Champions Night 14",
+        "event_id": "CN - Champions Night 14",
+        "result": "W",
+        "method": "TKO (knee injury)",
+        "minutes": 7.916666666666667
+      },
+      {
+        "date": "2010-07-24",
+        "opponent": "Rodrigo Carlos",
+        "event": "DF - Desafio Fighter 3",
+        "event_id": "DF - Desafio Fighter 3",
+        "result": "L",
+        "method": "Submission (rear-naked choke)",
+        "minutes": 2.8333333333333335
+      },
+      {
+        "date": "2010-12-11",
+        "opponent": "Alisson Moura",
+        "event": "DF - Desafio Fighter 4",
+        "event_id": "DF - Desafio Fighter 4",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 4.033333333333333
+      },
+      {
+        "date": "2011-02-25",
+        "opponent": "Isac Almeida",
+        "event": "DF - Desafio Fighter 5",
+        "event_id": "DF - Desafio Fighter 5",
+        "result": "L",
+        "method": "Submission (arm-triangle choke)",
+        "minutes": 2.85
+      },
+      {
+        "date": "2011-04-01",
+        "opponent": "Eduardo Mahal",
+        "event": "CSF - Campina Show Fight 2",
+        "event_id": "CSF - Campina Show Fight 2",
+        "result": "W",
+        "method": "KO (punches)",
+        "minutes": 7.216666666666667
+      },
+      {
+        "date": "2011-07-08",
+        "opponent": "Savio Montenegro",
+        "event": "CFC - Ceara Fighters Championship 2",
+        "event_id": "CFC - Ceara Fighters Championship 2",
+        "result": "L",
+        "method": "DQ (illegal upkick)",
+        "minutes": 12.65
+      },
+      {
+        "date": "2011-08-23",
+        "opponent": "Felipe Kezen",
+        "event": "CFC - Camaragibe Fight Championship",
+        "event_id": "CFC - Camaragibe Fight Championship",
+        "result": "W",
+        "method": "Decision (split)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2011-10-27",
+        "opponent": "Thiago Buarque Silva",
+        "event": "CSF - Campina Show Fight 3",
+        "event_id": "CSF - Campina Show Fight 3",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 9.2
+      },
+      {
+        "date": "2012-03-10",
+        "opponent": "Felipe Diego Dantas de Oliveira",
+        "event": "PFRN - Paradise Fighting RN",
+        "event_id": "PFRN - Paradise Fighting RN",
+        "result": "L",
+        "method": "Submission (arm-triangle choke)",
+        "minutes": 1.6
+      },
+      {
+        "date": "2012-06-02",
+        "opponent": "Cassio Oliveira",
+        "event": "Carpina FC 2 - Carpina Fighting Championship 2",
+        "event_id": "Carpina FC 2 - Carpina Fighting Championship 2",
+        "result": "L",
+        "method": "Submission (heel hook)",
+        "minutes": 3.8666666666666667
+      },
+      {
+        "date": "2012-09-22",
+        "opponent": "Savio Montenegro",
+        "event": "Xoperia Fight 2 - Revenge",
+        "event_id": "Xoperia Fight 2 - Revenge",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 3.45
+      },
+      {
+        "date": "2013-03-30",
+        "opponent": "Janio da Silva Dantas",
+        "event": "Crajubar Fight - MMA 2013",
+        "event_id": "Crajubar Fight - MMA 2013",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 2.8333333333333335
+      },
+      {
+        "date": "2013-07-06",
+        "opponent": "Cassio Oliveira",
+        "event": "CF - Crajubar Fight 2",
+        "event_id": "CF - Crajubar Fight 2",
+        "result": "W",
+        "method": "KO (punches)",
+        "minutes": 3.2666666666666666
+      },
+      {
+        "date": "2013-07-06",
+        "opponent": "Douglas Almeida Silva",
+        "event": "CF - Crajubar Fight 2",
+        "event_id": "CF - Crajubar Fight 2",
+        "result": "W",
+        "method": "KO (punches)",
+        "minutes": 2.65
+      },
+      {
+        "date": "2014-09-20",
+        "opponent": "Jose de Batista Neto",
+        "event": "THF - The Hill Fighters 3",
+        "event_id": "THF - The Hill Fighters 3",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 1.4833333333333334
+      },
+      {
+        "date": "2015-03-07",
+        "opponent": "Alex Junius",
+        "event": "CFP 3 - Curitiba Fight Pro 3",
+        "event_id": "CFP 3 - Curitiba Fight Pro 3",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 4.983333333333333
+      },
+      {
+        "date": "2015-06-06",
+        "opponent": "Fabio Aguiar",
+        "event": "IFC - Iron Fight Combat 8",
+        "event_id": "IFC - Iron Fight Combat 8",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 8.15
+      },
+      {
+        "date": "2015-09-12",
+        "opponent": "Rodrigo Carlos",
+        "event": "AFC - Aspera FC 24",
+        "event_id": "AFC - Aspera FC 24",
+        "result": "W",
+        "method": "KO (punches)",
+        "minutes": 1.9333333333333333
+      },
+      {
+        "date": "2015-12-13",
+        "opponent": "Flavio Rodrigo Magon",
+        "event": "Imortal FC 2 - Kamikaze",
+        "event_id": "Imortal FC 2 - Kamikaze",
+        "result": "W",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2016-05-21",
+        "opponent": "Tiago Varejao Lacerda",
+        "event": "Imortal FC 4 - Dynamite",
+        "event_id": "Imortal FC 4 - Dynamite",
+        "result": "W",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2016-12-10",
+        "opponent": "Moise Rimbon",
+        "event": "Phoenix Fighting Championship - Phoenix 1",
+        "event_id": "Phoenix Fighting Championship - Phoenix 1",
+        "result": "L",
+        "method": "Submission (kimura)",
+        "minutes": 9.2
+      },
+      {
+        "date": "2017-11-25",
+        "opponent": "Matheus Mussato",
+        "event": "Katana Fight - Birthday Edition",
+        "event_id": "Katana Fight - Birthday Edition",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 1.1666666666666667
+      },
+      {
+        "date": "2018-02-24",
+        "opponent": "Gennadiy Kovalev",
+        "event": "RCC - Battles in the Cage 2",
+        "event_id": "RCC - Battles in the Cage 2",
+        "result": "W",
+        "method": "KO (knee)",
+        "minutes": 4.166666666666667
+      },
+      {
+        "date": "2018-06-01",
+        "opponent": "Alexander Shlemenko",
+        "event": "M-1 Challenge 93 - Shlemenko vs. Silva",
+        "event_id": "M-1 Challenge 93 - Shlemenko vs. Silva",
+        "result": "W",
+        "method": "KO (punches)",
+        "minutes": 2.9
+      },
+      {
+        "date": "2018-11-02",
+        "opponent": "Artem Frolov",
+        "event": "M-1 Challenge 98 - Frolov vs. Silva",
+        "event_id": "M-1 Challenge 98 - Frolov vs. Silva",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 18.6
+      },
+      {
+        "date": "2021-06-19",
+        "opponent": "Wellington Turman",
+        "event": "UFC on ESPN 25 - Korean Zombie vs. Ige",
+        "event_id": "UFC on ESPN 25 - Korean Zombie vs. Ige",
+        "result": "W",
+        "method": "KO (punches)",
+        "minutes": 4.75
+      },
+      {
+        "date": "2021-10-16",
+        "opponent": "Andrew Sanchez",
+        "event": "UFC Fight Night 195 - Ladd vs. Dumont",
+        "event_id": "UFC Fight Night 195 - Ladd vs. Dumont",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 12.583333333333334
+      },
+      {
+        "date": "2021-12-11",
+        "opponent": "Jordan Wright",
+        "event": "UFC 269 - Oliveira vs. Poirier",
+        "event_id": "UFC 269 - Oliveira vs. Poirier",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 1.4666666666666668
+      },
+      {
+        "date": "2022-03-12",
+        "opponent": "Alex Pereira",
+        "event": "UFC Fight Night 203 - Santos vs. Ankalaev",
+        "event_id": "UFC Fight Night 203 - Santos vs. Ankalaev",
+        "result": "L",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2022-08-13",
+        "opponent": "Gerald Meerschaert",
+        "event": "UFC on ESPN 41 - Vera vs. Cruz",
+        "event_id": "UFC on ESPN 41 - Vera vs. Cruz",
+        "result": "L",
+        "method": "Submission (guillotine choke)",
+        "minutes": 11.65
+      },
+      {
+        "date": "2023-04-22",
+        "opponent": "Brad Tavares",
+        "event": "UFC Fight Night 222 - Pavlovich vs. Blaydes",
+        "event_id": "UFC Fight Night 222 - Pavlovich vs. Blaydes",
+        "result": "W",
+        "method": "TKO (knee and punch)",
+        "minutes": 3.5833333333333335
+      },
+      {
+        "date": "2023-06-24",
+        "opponent": "Brendan Allen",
+        "event": "UFC on ABC 5 - Emmett vs. Topuria",
+        "event_id": "UFC on ABC 5 - Emmett vs. Topuria",
+        "result": "L",
+        "method": "Submission (rear-naked choke)",
+        "minutes": 4.65
+      },
+      {
+        "date": "2023-10-21",
+        "opponent": "Sharabutdin Magomedov",
+        "event": "UFC 294 - Makhachev vs. Volkanovski 2",
+        "event_id": "UFC 294 - Makhachev vs. Volkanovski 2",
+        "result": "L",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2024-03-30",
+        "opponent": "Chris Weidman",
+        "event": "UFC on ESPN 54 - Blanchfield vs. Fiorot",
+        "event_id": "UFC on ESPN 54 - Blanchfield vs. Fiorot",
+        "result": "L",
+        "method": "Technical Decision (unanimous)",
+        "minutes": 12.3
+      },
+      {
+        "date": "2024-10-26",
+        "opponent": "Ismail Naurdiev",
+        "event": "UFC 308 - Topuria vs. Holloway",
+        "event_id": "UFC 308 - Topuria vs. Holloway",
+        "result": "L",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2025-05-10",
+        "opponent": "Marc-Andre Barriault",
+        "event": "UFC 315 - Muhammad vs. Della Maddalena",
+        "event_id": "UFC 315 - Muhammad vs. Della Maddalena",
+        "result": "L",
+        "method": "KO (elbows and punches)",
+        "minutes": 1.45
+      }
+    ],
+    "updated_at": "2026-12-01T21:23:54.285267+00:00"
+  },
+  "b6a871a01c66438a": {
+    "name": "Smilla Sundell",
+    "source": "https://fightrec.com/fighters/sm/smilla-sundell.html",
+    "bouts": [
+      {
+        "date": "2026-01-22",
+        "opponent": "Miranda Barber",
+        "event": "Tuff-N-Uff - Tuff-N-Uff 151",
+        "event_id": "Tuff-N-Uff - Tuff-N-Uff 151",
+        "result": "W",
+        "method": "TKO (knees and elbows)",
+        "minutes": 4.9
+      },
+      {
+        "date": "2026-06-05",
+        "opponent": "Maya Samuels-Stewart",
+        "event": "Tuff-N-Uff - Tuff-N-Uff 154",
+        "event_id": "Tuff-N-Uff - Tuff-N-Uff 154",
+        "result": "W",
+        "method": "TKO (punches and knees)",
+        "minutes": 6.466666666666667
+      }
+    ],
+    "updated_at": "2026-12-01T21:23:54.285267+00:00"
+  }
+}
