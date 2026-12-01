@@ -58,7 +58,14 @@ def run():
     lookup = {p["id"]:p for p in all_rows}
     for p in all_rows:
         if p["last_fight"] is None:
-            p.update(wins=None, losses=None, other=None, rating=None)
+            p.update(wins=None, losses=None, other=None, rating=None, initial_rating=1500.0)
+    # Enrich the public comparison rows without altering the training histories.
+    from providers.ufc.career_profiles import enrich_profiles
+    try:
+        diagnostics["profile_coverage"] = enrich_profiles(cards, espn, lookup)
+        print("UFC fighter profile coverage:", diagnostics["profile_coverage"], flush=True)
+    except Exception as exc:
+        print("UFC fighter profile enrichment unavailable:", type(exc).__name__, str(exc), flush=True)
     for event in cards:
         for fight in event["fights"]:
             if fight["status"] == "scheduled":
