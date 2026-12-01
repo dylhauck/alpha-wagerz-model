@@ -3,6 +3,7 @@ import os
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 from providers.nba.nba_live_markets import api_get, american, rows, market_name
 from providers.odds_bulk import fetch_many
@@ -103,7 +104,7 @@ def ufc_event(e):
     return any(norm(v).startswith("ufc") or norm(v).startswith("ultimatefightingchampionship") for v in league if v)
 
 def discover_events(key,now):
-    params={"apiKey":key,"status":"pending","from":now.isoformat(),"to":(now+timedelta(days=90)).isoformat()}
+    params={"apiKey":key,"status":"pending","from":now.isoformat(),"to":(now+timedelta(days=90)).isoformat(),"limit":1000}
     configured=os.getenv("UFC_ODDS_SPORT","").strip()
     sport_slugs=list(dict.fromkeys(x for x in (configured,"mixed-martial-arts","mma") if x))
     found={}
@@ -132,6 +133,43 @@ def discover_events(key,now):
                 print("UFC league discovery failed:",sport,type(exc).__name__,flush=True)
     return list(found.values())
 
+def recover_events(key,cards,events,books,now):
+    # Use the documented bookmaker filter to recover any listings absent
+    # from the broad discovery response. Never change confirmed slate dates.
+    found={str(e.get("id") or e.get("eventId")):e for e in events}
+    def missing():
+        return [(c,f) for c in cards[:2] for f in c["fights"]
+                if f.get("status")=="scheduled" and not match_event(f,c,list(found.values()))]
+    if not missing():return list(found.values())
+    for book in books.split(",")[:4]:
+        try:
+            payload=api_get("events",{"apiKey":key,"sport":"mixed-martial-arts",
+                "bookmaker":book.strip(),"status":"pending","from":now.isoformat(),
+                "to":(now+timedelta(days=45)).isoformat(),"limit":1000})
+            for e in event_list(payload):
+                if ufc_event(e) and (e.get("id") or e.get("eventId")):
+                    found[str(e.get("id") or e.get("eventId"))]=e
+        except Exception as exc:
+            print("UFC bookmaker event discovery:",book,type(exc).__name__,flush=True)
+        if not missing():break
+    # Search by full fighter name only when normal discovery failed.
+    # The result still must match both fighters and the scheduled date.
+    pending=missing()[:24]
+    def search(pair):
+        c,f=pair
+        try:
+            payload=api_get("events/search",{"apiKey":key,"query":f["fighter_a"],"status":"upcoming"})
+            return [e for e in event_list(payload) if ufc_event(e) and match_event(f,c,[e])]
+        except Exception as exc:
+            print("UFC fighter event search:",type(exc).__name__,flush=True)
+            return []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for candidates in pool.map(search,pending):
+            for e in candidates:
+                found[str(e.get("id") or e.get("eventId"))]=e
+    print(f"UFC targeted recovery: {len(found)-len(events)} additional events; {len(missing())} unresolved current/next fights",flush=True)
+    return list(found.values())
+
 def selected_books(key):
     configured=os.getenv("UFC_ODDS_BOOKMAKERS","").strip()
     if configured:return configured
@@ -157,6 +195,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
     books=selected_books(key)
     now=datetime.now(timezone.utc)
     events=discover_events(key,now)
+    events=recover_events(key,cards,events,books,now)
     diagnostics.update(provider_events=len(events),requested_bookmakers=books.split(","))
     targets={}
     for card in cards:
@@ -165,6 +204,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
             match=match_event(f,card,events)
             if match:
                 eid,a_home,stamp,event=match
+                if eid in targets:continue
                 targets[eid]=(f,a_home)
                 f["market_event_id"]=eid
                 # Sportsbook event times may be placeholders; never override broadcast times.
@@ -177,7 +217,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
     # Public matchup metadata, not API credentials or full provider responses.
     diagnostics["provider_event_sample"]=[{"id":e.get("id"),"home":event_participants(e)[0],
         "away":event_participants(e)[1],"date":str(e.get("date") or e.get("startTime") or ""),
-        "league":e.get("league")} for e in events[:15]]
+        "league":e.get("league")} for e in sorted(events,key=lambda e:str(e.get("date") or e.get("startTime") or ""))[:30]]
     diagnostics["unmatched_fights"]=[{"date":c["date"],"a":f["fighter_a"],"b":f["fighter_b"]}
         for c in cards for f in c["fights"] if f.get("status")=="scheduled" and not f.get("market_event_id")]
     diagnostics["matched_fights"]=len(targets)
