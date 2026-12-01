@@ -53,7 +53,7 @@ def espn_profile(c, source):
 def merge(target, incoming):
     if not incoming:
         return
-    if incoming.get("career_record") and not target.get("career_record"):
+    if incoming.get("career_record") and (not target.get("career_record") or incoming.get("career_record_source","").startswith(UFCSTATS)):
         target["career_record"] = incoming["career_record"]
         target["career_record_source"] = incoming["career_record_source"]
     physical = target.setdefault("physical", {})
@@ -67,7 +67,7 @@ def espn_bouts(event):
     if not event.get("id"):
         return []
     source = FIGHTCENTER + str(event["id"])
-    bouts = [(b, source) for b in event.get("competitions", [])]
+    bouts = [(b, "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard") for b in event.get("competitions", [])]
     try:
         response = requests.get(source, params={"region":"us","lang":"en","contentorigin":"espn"}, timeout=(3,6))
         response.raise_for_status()
@@ -162,7 +162,7 @@ def enrich_profiles(cards, events, lookup):
             pending.append((fid,name))
     pending.sort(key=lambda x: bool(targets[x[0]][0].get("career_record")))
     with ThreadPoolExecutor(max_workers=8) as pool:
-        for (fid,name),profile in zip(pending[:32],pool.map(lambda p:ufcstats_profile(*p),pending[:32])):
+        for (fid,name),profile in zip(pending[:24],pool.map(lambda p:ufcstats_profile(*p),pending[:32])):
             if profile:
                 merge(targets[fid][0],profile)
                 cached[fid] = {"name":name,"updated_at":now.isoformat(),"profile":profile}
