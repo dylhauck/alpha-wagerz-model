@@ -110,7 +110,20 @@ def collect_history(limit=24):
     cached = read(cache_path, {})
     from providers.ufc.bootstrap import bulk_history
     bulk = bulk_history()
-    cached = {**cached, **bulk}
+    # Keep newly parsed statistics without erasing previously observed fields.
+    # Both snapshots use stable UFCStats fight IDs; a later incomplete CSV
+    # snapshot must not replace a complete cached event.
+    for eid, bouts in bulk.items():
+        prior = {f["id"]: f for f in cached.get(eid, [])}
+        for f in bouts:
+            old = prior.get(f["id"], {})
+            merged = {**old, **{k:v for k,v in f.items() if v is not None}}
+            if old and old.get("fighter_a_id") == f.get("fighter_b_id") and old.get("fighter_b_id") == f.get("fighter_a_id"):
+                for key in ("strikes","takedowns","knockdowns","submission_attempts"):
+                    if key not in f and isinstance(old.get(key),list):
+                        merged[key] = old[key][::-1]
+            prior[f["id"]] = merged
+        cached[eid] = list(prior.values())
     try:
         events = event_index("completed")
     except (requests.RequestException, ValueError):
@@ -134,6 +147,69 @@ def collect_history(limit=24):
                      key=lambda f: (f["date"], f["id"]))
     write(ROOT / "history.json", history)
     return history, len(cached), len(events)
+
+
+def repair_comparison_history(history, cards, limit=24):
+    """Backfill missing measured stats for scheduled fighters from source bouts.
+
+    Does not treat missing regional or debut statistics as observed zeroes.
+    A separate persistent cache avoids downloading already repaired events.
+    """
+    from collections import defaultdict
+    from providers.ufc.model import name_key
+    fields = ("strikes", "takedowns", "knockdowns", "submission_attempts")
+    def measured(f,k):
+        v=f.get(k)
+        return isinstance(v,list) and len(v)==2 and all(isinstance(x,(int,float)) and x>=0 for x in v)
+    cache_path = CACHE/"comparison_stats_v1.json"
+    cached = read(cache_path,{})
+    def apply(event_id, bouts):
+        by_id = {f["id"]:f for f in bouts}
+        count = 0
+        for f in by_event.get(event_id,[]):
+            source = by_id.get(f["id"])
+            if not source:continue
+            pair = (f.get("fighter_a_id"),f.get("fighter_b_id"))
+            other = (source.get("fighter_a_id"),source.get("fighter_b_id"))
+            if pair != other and pair != other[::-1]:continue
+            for k in fields:
+                if not measured(f,k) and measured(source,k):
+                    f[k] = list(source[k] if pair==other else source[k][::-1])
+                    count += 1
+        return count
+    by_event, by_fighter = defaultdict(list), defaultdict(list)
+    for f in history:
+        by_event[f["event_id"]].append(f)
+        for side in ("a","b"):
+            by_fighter[name_key(f["fighter_"+side])].append(f)
+    repaired = sum(apply(eid,bouts) for eid,bouts in cached.items())
+    selected = {}
+    for card in cards:
+        for bout in card.get("fights",[]):
+            if bout.get("status")!="scheduled":continue
+            for side in ("a","b"):
+                recent = sorted(by_fighter[name_key(bout["fighter_"+side])],key=lambda f:f["date"],reverse=True)[:8]
+                missing = [k for k in fields if not any(measured(f,k) for f in recent)]
+                if not missing:continue
+                for f in recent[:3]:
+                    eid=f["event_id"]
+                    if re.fullmatch(r"[0-9a-f]{16}",eid) and eid not in cached:
+                        selected[eid] = f["date"]
+    def fetch(eid):
+        try:
+            return eid,event_fights({"id":eid,"name":eid,"date":selected[eid],
+                     "url":"http://ufcstats.com/event-details/"+eid},completed=True)
+        except (requests.RequestException,ValueError):
+            return eid,None
+    pending = list(selected)[:limit]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for eid,bouts in pool.map(fetch,pending):
+            if bouts:
+                repaired += apply(eid,bouts)
+                cached[eid] = bouts
+    write(cache_path,cached)
+    return {"repaired_stat_fields":repaired,"requested_events":len(pending),
+            "remaining_candidate_events":max(0,len(selected)-len(pending))}
 
 
 def collect_upcoming():
