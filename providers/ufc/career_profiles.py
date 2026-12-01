@@ -70,6 +70,16 @@ def merge(target, incoming):
             target["career_record_as_of"] = incoming["career_record_as_of"]
         else:
             target.pop("career_record_as_of", None)
+    # Only attach published career method counts to the exact matching
+    # professional record; never substitute them for UFC-only statistics.
+    incoming_stats = incoming.get("career_stats")
+    if incoming_stats and incoming.get("career_record") == target.get("career_record"):
+        target["career_stats"] = dict(incoming_stats)
+        target["career_stats_source"] = incoming.get("career_stats_source")
+        target["career_stats_record"] = dict(target["career_record"])
+    elif target.get("career_stats_record") and target["career_stats_record"] != target.get("career_record"):
+        for key in ("career_stats", "career_stats_source", "career_stats_record"):
+            target.pop(key,None)
     physical = target.setdefault("physical", {})
     sources = target.setdefault("physical_sources", {})
     for k,v in incoming.get("physical", {}).items():
@@ -121,6 +131,29 @@ def ufcstats_profile(fid, expected_name):
         print("UFC fighter profile unavailable:", expected_name, type(exc).__name__, flush=True)
         return None
 
+def official_career_stats(page, rec):
+    if not rec:return {}
+    text = page.get_text(" ",strip=True)
+    # UFC's "Win by Method" panel publishes professional method counts.
+    # Require them to reconcile to the full career record (not UFC wins).
+    panel = re.search(r"\bWin by Method\b(.{0,300})",text,re.I)
+    stats={}
+    if panel:
+        section = re.split(r"\bathlete record\b|\bInfo\b|\bFight History\b",panel[1],maxsplit=1,flags=re.I)[0]
+        for label, key in ((r"KO/TKO","ko_wins"),(r"SUB","submission_wins"),(r"DEC","decision_wins")):
+            m=re.search(r"\b"+label+r"\s+(\d+)\s*\(\s*\d+(?:\.\d+)?\s*%\s*\)",section,re.I)
+            if m:stats[key]=int(m[1])
+        keys=("ko_wins","submission_wins","decision_wins")
+        if stats and sum(stats.values())==rec["wins"]:
+            for k in keys:stats.setdefault(k,0)
+            stats["finish_rate"]=(stats["ko_wins"]+stats["submission_wins"])/rec["wins"] if rec["wins"] else None
+        else:
+            stats={}
+    streak=re.search(r"\b(\d+)\s+Fight Win Streak\b",text,re.I)
+    if streak and int(streak[1])<=rec["wins"]:
+        stats["win_streak"]=int(streak[1])
+    return stats
+
 def official_profile_page(page, expected_name, source):
     # The official athlete page uses hero-profile__name and
     # hero-profile__division-body; also support the alternate hero layout.
@@ -145,7 +178,9 @@ def official_profile_page(page, expected_name, source):
             p["reach_in"] = reach(v)
         elif k == "stance":
             p["stance"] = stance(v)
-    return {"career_record":record(match[1]) if match else None,
+    rec = record(match[1]) if match else None
+    return {"career_record":rec, "career_stats":official_career_stats(page,rec),
+            "career_stats_source":source,
             "career_record_source":source, "physical":p, "physical_source":source,
             "career_record_as_of":datetime.now(timezone.utc).date().isoformat()}
 
@@ -214,8 +249,8 @@ def enrich_profiles(cards, events, lookup):
                             merge(row,person)
     # Refresh official career records for every scheduled identity. Do not
     # silently skip late-card fighters or ESPN-only debutants.
-    cache_path = CACHE/"career_profiles_v2.json"
-    cached = read(cache_path,{})
+    cache_path = CACHE/"career_profiles_v3.json"
+    cached = read(cache_path,read(CACHE/"career_profiles_v2.json",{}))
     now = datetime.now(timezone.utc)
     pending = []
     for fid,(row,name) in targets.items():
@@ -223,7 +258,7 @@ def enrich_profiles(cards, events, lookup):
         fresh = False
         if name_key(previous.get("name",""))==name_key(name):
             try:
-                fresh = (now-datetime.fromisoformat(previous["updated_at"])).total_seconds()<86400 and bool(previous["profile"].get("career_record"))
+                fresh = (now-datetime.fromisoformat(previous["updated_at"])).total_seconds()<86400 and bool(previous["profile"].get("career_record")) and "career_stats" in previous["profile"]
                 if fresh:
                     merge(row,previous["profile"])
             except (ValueError,KeyError,TypeError):
