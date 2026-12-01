@@ -89,7 +89,7 @@ def bulk_history():
             fmt=re.match(r"^([35])\s*Rnd\s*\((5-5-5(?:-5-5)?)\)",row.get("TIME FORMAT",""))
             f={"id":fid,"event_id":eid,"date":day,"status":"completed","fighter_a":pair[0],"fighter_b":pair[1],
                "fighter_a_id":a,"fighter_b_id":b,"weight_class":row.get("WEIGHTCLASS"),"method":row.get("METHOD"),
-               "round":row.get("ROUND"),"time":row.get("TIME"),"winner_id":a if outcome=="w/l" else b if outcome=="l/w" else None}
+               "round":row.get("ROUND"),"time":row.get("TIME"),"outcome":outcome,"winner_id":a if outcome=="w/l" else b if outcome=="l/w" else None}
             if fmt and len(fmt[2].split("-"))==int(fmt[1]):f["scheduled_rounds"]=int(fmt[1])
             # Orient aggregate points by the majority of judges, not corner order.
             # A split-decision winner may have fewer aggregate points.
