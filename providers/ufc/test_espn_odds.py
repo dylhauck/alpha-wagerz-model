@@ -1,0 +1,44 @@
+import unittest
+from unittest.mock import patch, Mock
+from providers.ufc.espn_odds import find_bout, parse_espn, supplement
+
+class ESPNFallbackTests(unittest.TestCase):
+    def setUp(self):
+        self.f={"id":"fight","fighter_a":"Israel Adesanya","fighter_b":"Shara Magomedov",
+                "status":"scheduled","scheduled_rounds":5,"win_probability_a":.449,"win_probability_b":.551,
+                "outcomes":[{"round":1,"half":0,"probability":.2,"method":"KO/TKO","side":"a"},
+                            {"round":5,"half":1,"probability":.8,"method":"Decision","side":"b"}]}
+        self.card={"date":"2026-12-05","fights":[self.f]}
+        self.event={"name":"UFC Fight Night","id":"123","date":"2026-12-05T19:00:00Z",
+                    "competitions":[{"id":"456","status":{"type":{"state":"pre","name":"STATUS_SCHEDULED"}},
+                        "competitors":[{"homeAway":"away","athlete":{"fullName":"Israel Adesanya"}},
+                                       {"homeAway":"home","athlete":{"fullName":"Sharabutdin Magomedov"}}]}]}
+        self.data={"items":[{"provider":{"name":"Example sportsbook"},
+                    "homeTeamOdds":{"moneyLine":-140},"awayTeamOdds":{"moneyLine":120},
+                    "overUnder":2.5,"overOdds":-110,"underOdds":-110}]}
+
+    def test_explicit_orientation(self):
+        self.assertEqual(find_bout(self.f,self.card,[self.event]),("123","456",False))
+        q=parse_espn(self.f,self.data,False,"test")
+        self.assertEqual({r["pick"]:r["odds"] for r in q if r["type"]=="moneyline"},
+                         {"Israel Adesanya ML":120,"Shara Magomedov ML":-140})
+        self.assertAlmostEqual(next(r["probability"] for r in q if r["pick"]=="Over 2.5 rounds"),.8)
+
+    def test_no_guesses_when_side_missing_or_ambiguous(self):
+        self.event["competitions"][0]["competitors"][0].pop("homeAway")
+        self.assertIsNone(find_bout(self.f,self.card,[self.event]))
+        self.assertEqual(parse_espn(self.f,{"items":[{"provider":{"name":"Example"},"homeTeamOdds":{"moneyLine":0}}]},False,"test"),[])
+
+    @patch("providers.ufc.espn_odds.requests.get")
+    def test_supplement_only_missing_markets(self,get):
+        response=Mock()
+        response.json.return_value=self.data
+        get.return_value=response
+        existing={"fight":[{"type":"moneyline","odds":135,"pick":"Israel Adesanya ML"}]}
+        diagnostics={}
+        result=supplement([self.card],[self.event],existing,diagnostics)
+        self.assertEqual(sum(r["type"]=="moneyline" for r in result["fight"]),1)
+        self.assertEqual(sum(r["type"]=="total" for r in result["fight"]),2)
+        self.assertEqual(diagnostics["espn_fallback"]["quoted_fights"],1)
+
+if __name__=="__main__":unittest.main()
