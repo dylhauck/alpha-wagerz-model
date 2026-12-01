@@ -8,6 +8,7 @@ from providers.ufc.feed import publish_verified_feed
 
 def run():
     # Historical outages must not prevent publishing a verified upcoming card.
+    history_available = True
     try:
         history, collected, total = collect_history()
     except Exception as exc:
@@ -15,6 +16,7 @@ def run():
         history=read(ROOT / "history.json", [])
         collected=len({f["event_id"] for f in history})
         total=None
+        history_available = bool(history)
     from providers.ufc.schedule import fetch_cards, enrich, fallback_cards
     espn=[]
     try:
@@ -101,13 +103,17 @@ def run():
         stats=row.setdefault("career_stats",{})
         if w+l+d:
             stats.setdefault("win_rate",w/(w+l+d))
-        if row.get("rating") is None and row.get("career_rating") is None and w+l:
+        if row.get("career_rating") is None and w+l:
             p=(w+2)/(w+l+4)
             p=max(.1,min(.9,p))
             row["career_rating"]=round(1500+100*log(p/(1-p)),1)
             row["career_rating_source"]="Verified career record; record-only estimate"
         if row.get("career_rating") is not None:
             row.pop("initial_rating",None)
+    from providers.ufc.scopes import attach_ufc_summaries, scope_projections
+    scheduled_ids={f["fighter_"+side+"_id"] for e in cards for f in e["fights"]
+                   if f["status"]=="scheduled" for side in ("a","b")}
+    attach_ufc_summaries(lookup, history, scheduled_ids, history_available and bool(history))
     for event in cards:
         for fight in event["fights"]:
             if fight["status"] == "scheduled":
@@ -133,6 +139,9 @@ def run():
     for event in cards:
         for fight in event["fights"]:
             fight["markets"] = quotes.get(fight["id"], []) if fight["status"] == "scheduled" else []
+            if fight["status"] == "scheduled":
+                fight["analysis_scopes"] = scope_projections(fight, fighters, weights,
+                    method_state, outcome_state, career_state, lookup)
     for index, directory in ((0, WEB), (1, WEB / "next")):
         slate = cards[index]["fights"] if len(cards) > index else []
         games = [{"game_id": f["id"], "away_team": f["fighter_a"], "home_team": f["fighter_b"],
