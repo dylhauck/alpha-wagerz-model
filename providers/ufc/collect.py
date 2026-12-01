@@ -106,9 +106,16 @@ def event_fights(event, completed=False):
 
 def collect_history(limit=24):
     """Bound initial backfill per run; prioritize recent events and resume."""
-    events = event_index("completed")
     cache_path = CACHE / "completed_events.json"
     cached = read(cache_path, {})
+    from providers.ufc.bootstrap import bulk_history
+    bulk = bulk_history()
+    cached = {**cached, **bulk}
+    try:
+        events = event_index("completed")
+    except (requests.RequestException, ValueError):
+        if not cached: raise
+        events = [{"id": eid} for eid in cached]
     missing = [e for e in events if e["id"] not in cached][:limit]
 
     def fetch(event):
