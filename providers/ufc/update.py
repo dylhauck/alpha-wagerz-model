@@ -128,8 +128,10 @@ def run():
     apply_reports(cards,reports)
     try:
         from providers.ufc.markets import markets
-        quotes = markets(cards, outcome_state)
+        diagnostics["market_coverage"] = {}
+        quotes = markets(cards, outcome_state, diagnostics["market_coverage"])
     except Exception as exc:
+        diagnostics.setdefault("market_coverage", {})["status"] = "provider_error"
         print("UFC live odds unavailable:", type(exc).__name__, flush=True)
         quotes = {}
     # Include current debutants in the fighter directory while retaining the
