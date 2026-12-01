@@ -5,7 +5,7 @@ from collections import Counter,defaultdict
 from providers.ufc.outcomes import raw,temper,CLASSES,label
 from providers.ufc.market_outcomes import parse_market
 from providers.ufc.markets import norm
-from providers.ufc.schedule import enrich
+from providers.ufc.schedule import enrich, attach_card_time
 from providers.ufc.availability import apply_reports
 from providers.ufc.model import bout_gender, career_gender, new_fighter, cohort, features, project
 from providers.ufc.methods import project_methods
@@ -20,6 +20,19 @@ class UFCTests(unittest.TestCase):
                             {"side":"b","method":"Submission","round":2,"half":1,"probability":.2},
                             {"side":"b","method":"Decision","round":3,"half":1,"probability":.2}],
                 "decision_margin_distribution":{"3":1.}}
+    def test_broadcast_time_is_not_bout_time(self):
+        fight = {"scheduled_time":"2026-12-05T15:00Z"}
+        attach_card_time(fight, {"timeValid":True,"date":"2026-12-05T18:00Z"})
+        self.assertEqual(fight["session_start_time"],"2026-12-05T18:00:00+00:00")
+        self.assertNotIn("scheduled_time",fight)
+        self.assertIn("session_time_source",fight)
+    def test_unknown_broadcast_time_stays_unknown(self):
+        for bout in ({"timeValid":False,"date":"2026-12-05T18:00Z"},
+                     {"timeValid":True,"date":"2026-12-05T18:00"},
+                     {"timeValid":True,"date":"TBD"}):
+            fight = {}
+            attach_card_time(fight,bout)
+            self.assertNotIn("session_start_time",fight)
     def test_historical_gender(self):
         self.assertEqual(bout_gender("UFC Women's Flyweight Title Bout"), "women")
         self.assertEqual(bout_gender("Light Heavyweight Bout"), "men")
