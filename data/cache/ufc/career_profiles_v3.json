@@ -34,7 +34,7 @@
   },
   "859e0dafd04fe1ca": {
     "name": "Anvarbek Daniyalbekov",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 14,
@@ -43,12 +43,6 @@
       },
       "career_record_source": "https://www.ufc.com/athlete/anvarbek-daniyalbekov",
       "career_record_as_of": "2026-12-01",
-      "physical": {
-        "height_in": 71.0
-      },
-      "physical_sources": {
-        "height_in": "https://www.ufc.com/athlete/anvarbek-daniyalbekov"
-      },
       "career_stats": {
         "ko_wins": 12,
         "submission_wins": 0,
@@ -61,6 +55,12 @@
         "wins": 14,
         "losses": 1,
         "draws": 0
+      },
+      "physical": {
+        "height_in": 71.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/anvarbek-daniyalbekov"
       }
     }
   },
@@ -431,7 +431,7 @@
   },
   "057a241e4ba90c4d": {
     "name": "Ivan Gnizditskiy",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 7,
@@ -440,12 +440,6 @@
       },
       "career_record_source": "https://www.ufc.com/athlete/ivan-gnizditskiy",
       "career_record_as_of": "2026-12-01",
-      "physical": {
-        "height_in": 73.0
-      },
-      "physical_sources": {
-        "height_in": "https://www.ufc.com/athlete/ivan-gnizditskiy"
-      },
       "career_stats": {
         "ko_wins": 6,
         "submission_wins": 1,
@@ -457,6 +451,12 @@
         "wins": 7,
         "losses": 0,
         "draws": 0
+      },
+      "physical": {
+        "height_in": 73.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ivan-gnizditskiy"
       }
     }
   },
@@ -957,7 +957,7 @@
   },
   "b4ebc1539a08054b": {
     "name": "Roque Conceição",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -1103,7 +1103,7 @@
   },
   "15b1f83a90302adf": {
     "name": "Quentin Pasley",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -1687,7 +1687,7 @@
   },
   "b4e8867d60ef0e69": {
     "name": "Piero Guaylupo",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2303,7 +2303,7 @@
   },
   "b6a871a01c66438a": {
     "name": "Smilla Sundell",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2351,7 +2351,7 @@
   },
   "f4abf9aeda861283": {
     "name": "Christopher Alvidrez",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2469,7 +2469,7 @@
   },
   "1c02b964466c10e4": {
     "name": "Ramiro Jimenez",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2490,7 +2490,7 @@
   },
   "44f95ae20a6238e5": {
     "name": "Roman Puga",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2577,7 +2577,7 @@
   },
   "2b6a37a97541a4fd": {
     "name": "Trent Miller",
-    "updated_at": "2026-12-01T21:23:45.756716+00:00",
+    "updated_at": "2026-12-01T22:01:26.280329+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
