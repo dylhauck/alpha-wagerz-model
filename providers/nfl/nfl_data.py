@@ -238,13 +238,47 @@ def build_rosters():
         "🏈 Loading NFL rosters..."
     )
 
-    frame = nfl.load_rosters(
-        [CURRENT_SEASON]
-    )
-
-    rows = polars_records(
-        frame
-    )
+    # nflverse may temporarily serve a truncated/malformed parquet file.
+    # Preserve the last verified current-season roster rather than failing
+    # the entire daily update or substituting last year's team assignments.
+    try:
+        frame = nfl.load_rosters([CURRENT_SEASON])
+        rows = polars_records(frame)
+        if not rows:
+            raise ValueError("NFL roster provider returned zero records")
+    except (OSError, ValueError, RuntimeError) as exc:
+        import json
+        cached = MODEL_OUTPUT_DIR / "rosters.json"
+        if not cached.is_file():
+            cached = WEB_OUTPUT_DIR / "rosters.json"
+        if cached.is_file():
+            try:
+                previous = json.loads(cached.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as cache_exc:
+                raise RuntimeError(
+                    "NFL roster download failed and cached roster is unreadable"
+                ) from cache_exc
+            if (
+                isinstance(previous, list)
+                and previous
+                and all(
+                    isinstance(row, dict)
+                    and str(row.get("season", "")) == str(CURRENT_SEASON)
+                    and row.get("player")
+                    and row.get("team")
+                    for row in previous
+                )
+            ):
+                print(
+                    f"⚠️ NFL {CURRENT_SEASON} roster download failed ({exc}); "
+                    f"preserving {len(previous)} verified cached records. "
+                    "Roster freshness is not guaranteed."
+                )
+                return previous
+        raise RuntimeError(
+            f"NFL {CURRENT_SEASON} rosters unavailable and no valid "
+            "current-season roster cache exists; refusing to publish stale rosters"
+        ) from exc
 
     roster = []
 
