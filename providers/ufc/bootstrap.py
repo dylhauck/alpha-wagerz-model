@@ -20,8 +20,9 @@ def download(name):
     return list(csv.DictReader(io.StringIO(r.text)))
 
 def bulk_history():
-    cache=CACHE/"bulk_history_v2.json"
+    cache=CACHE/"bulk_history_v3.json"
     old=read(cache,{})
+    fallback=old or read(CACHE/"bulk_history_v2.json",{})
     try:
         if (datetime.now(timezone.utc)-datetime.fromisoformat(old["updated_at"])).days<3:
             return old["events"]
@@ -42,7 +43,7 @@ def bulk_history():
         stat_map=defaultdict(dict)
         for row in stats:
             if row.get("ROUND","").strip().lower() not in ("round 1","round 2","round 3","round 4","round 5","1","2","3","4","5"):continue
-            key=(row["EVENT"],row["BOUT"],row["FIGHTER"].strip().casefold())
+            key=(row["EVENT"].strip(),tuple(sorted(n.strip().casefold() for n in re.split(r"\s+vs\.?\s+",row["BOUT"].strip(),flags=re.I))),row["FIGHTER"].strip().casefold())
             stat_map[key][row["ROUND"].strip().lower().replace("round ","")]=row
         out=defaultdict(list)
         seen=set()
@@ -78,22 +79,24 @@ def bulk_history():
             for col,field in (("KD","knockdowns"),("SIG.STR.","strikes"),("TD","takedowns"),("SUB.ATT","submission_attempts")):
                 values=[]
                 for name in pair:
-                    rows=stat_map[(row["EVENT"],row["BOUT"],name.strip().casefold())]
+                    rows=stat_map[(event_name,tuple(sorted(n.strip().casefold() for n in pair)),name.strip().casefold())]
                     try:
                         expected=int(row["ROUND"])
-                        if len(rows)!=expected:raise ValueError()
+                        if set(rows)!={str(i) for i in range(1,expected+1)}:raise ValueError()
                         values.append(sum(int(v[col].split()[0]) for v in rows.values()))
                     except (ValueError,KeyError,IndexError,TypeError):break
                 if len(values)==2:f[field]=values
             out[eid].append(f)
         count=sum(map(len,out.values()))
         print(f"UFC historical CSV parse: {len(events)} source events, {len(results)} results, {len(out)} matched events, {count} matched fights",flush=True)
-        if not count:raise ValueError("No historical fights matched source fighter IDs")
-        if len(out)<len(old.get("events",{})):
+        coverage=sum("strikes" in f and "takedowns" in f for fights in out.values() for f in fights)
+        print(f"UFC historical statistics coverage: {coverage}/{count} fights",flush=True)
+        if not count or not coverage:raise ValueError("No historical fight results/statistics matched")
+        if len(out)<len(fallback.get("events",{})):
             print("UFC retaining larger previous history snapshot",flush=True)
-            return old["events"]
+            return fallback["events"]
         write(cache,{"updated_at":datetime.now(timezone.utc).isoformat(),"events":dict(out),"source":BASE})
         return dict(out)
     except (requests.RequestException,ValueError,KeyError,TypeError) as exc:
         print(f"UFC bulk history unavailable: {type(exc).__name__}: {exc}",flush=True)
-        return old.get("events",{})
+        return fallback.get("events",{})
