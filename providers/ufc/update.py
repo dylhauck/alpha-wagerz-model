@@ -77,8 +77,10 @@ def run():
     for event in cards:
         for fight in event["fights"]:
             for side in ("a","b"):
-                row=lookup.get(fight["fighter_"+side+"_id"])
-                if row is not None and not row.get("last_fight"):
+                fid=fight["fighter_"+side+"_id"]
+                row=lookup.setdefault(fid,{"id":fid,"name":fight["fighter_"+side],
+                    "wins":0,"losses":0,"other":0,"rating":None,"stats":{},"physical":{}})
+                if not row.get("last_fight"):
                     row["weight_class"]=row.get("weight_class") or fight.get("weight_class")
                     row["gender"]=bout_gender(row["weight_class"])
     from providers.ufc.professional import refresh, project_career, project_career_methods
@@ -88,6 +90,24 @@ def run():
         print("UFC professional MMA coverage:", diagnostics["professional_mma"], flush=True)
     except Exception as exc:
         print("UFC professional history unavailable:", type(exc).__name__, str(exc), flush=True)
+    # Even when a full fight-history page is temporarily unavailable, a
+    # verified professional record supplies real display metrics. A
+    # record-only estimate is not a validated probability or UFC Elo.
+    from math import log
+    for row in lookup.values():
+        rec=row.get("career_record")
+        if not rec:continue
+        w,l,d=(rec.get(k,0) for k in ("wins","losses","draws"))
+        stats=row.setdefault("career_stats",{})
+        if w+l+d:
+            stats.setdefault("win_rate",w/(w+l+d))
+        if row.get("rating") is None and row.get("career_rating") is None and w+l:
+            p=(w+2)/(w+l+4)
+            p=max(.1,min(.9,p))
+            row["career_rating"]=round(1500+100*log(p/(1-p)),1)
+            row["career_rating_source"]="Verified career record; record-only estimate"
+        if row.get("career_rating") is not None:
+            row.pop("initial_rating",None)
     for event in cards:
         for fight in event["fights"]:
             if fight["status"] == "scheduled":
