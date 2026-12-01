@@ -10,6 +10,7 @@ from bisect import bisect_left
 from urllib.parse import urljoin, urlparse
 import math
 import re
+import unicodedata
 import requests
 import numpy as np
 from scipy.special import expit
@@ -71,9 +72,16 @@ def parse_history(page, name, source):
     unique={(b["date"],b["opponent_url"] or name_key(b["opponent"]),b["event_id"]):b for b in bouts}
     bouts=sorted(unique.values(),key=lambda b:b["date"])
     if not bouts:return None
+    # Verify published wins/losses against parsed rows when the source provides them.
+    counts=Counter(b["result"] for b in bouts)
+    for selector,key in ((".winloses.win","W"),(".winloses.lose","L"),(".winloses.draw","D")):
+        item=page.select_one(selector)
+        if item:
+            match=re.search(r"\d+",item.get_text(" ",strip=True))
+            if match and counts[key]!=int(match[0]):return None
     return {"name":name,"source":source,"bouts":bouts}
 
-def fetch_history(name, old=None):
+def fetch_sherdog(name, old=None):
     candidates=[]
     if old and fighter_url(old.get("source")):candidates.append(old["source"])
     if name_key(name) in KNOWN:candidates.append(KNOWN[name_key(name)])
@@ -87,6 +95,44 @@ def fetch_history(name, old=None):
         url=candidates[0]
         return parse_history(get_page(url),name,url)
     except (requests.RequestException,ValueError,TypeError):return None
+
+def fightrec_history(name):
+    # Independent public fallback with a professional-only history table.
+    slug=re.sub(r"[^a-z0-9]+","-",unicodedata.normalize("NFKD",name).encode("ascii","ignore").decode().lower()).strip("-")
+    if len(slug)<2:return None
+    source="https://fightrec.com/fighters/"+slug[:2]+"/"+slug+".html"
+    try:
+        page=get_page(source)
+        if not any(name_key(h.get_text(" ",strip=True))==name_key(name) for h in page.select("h1")):return None
+        text=page.get_text(" ",strip=True)
+        total=re.search(r"(\d+)\s+professional fights on file",text,re.I)
+        if not total:return None
+        bouts=[]
+        for table in page.select("table"):
+            headers=[x.get_text(" ",strip=True).lower() for x in table.select("th")]
+            if headers[:7]!=["result","opponent","method","round","time","event","date"]:continue
+            for tr in table.select("tr"):
+                td=tr.find_all("td",recursive=False)
+                if len(td)!=7:continue
+                result={"win":"W","loss":"L","draw":"D","no contest":"NC","nc":"NC"}.get(td[0].get_text(" ",strip=True).lower())
+                if not result:continue
+                try:day=datetime.strptime(td[6].get_text(" ",strip=True),"%d %b %Y").date().isoformat()
+                except ValueError:continue
+                if day>=date.today().isoformat():continue
+                minutes=None
+                try:
+                    rnd=int(td[3].get_text(strip=True));m,sec=map(int,td[4].get_text(strip=True).split(":"))
+                    if 1<=rnd<=5 and 0<=sec<60 and 0<=m+sec/60<=5:minutes=(rnd-1)*5+m+sec/60
+                except (ValueError,TypeError):pass
+                event=td[5].get_text(" ",strip=True)
+                bouts.append({"date":day,"opponent":td[1].get_text(" ",strip=True),"event":event,"event_id":event,
+                              "result":result,"method":next(td[2].stripped_strings,""),"minutes":minutes})
+        if not bouts or len(bouts)!=int(total[1]):return None
+        return {"name":name,"source":source,"bouts":sorted(bouts,key=lambda b:b["date"])}
+    except (requests.RequestException,ValueError,TypeError):return None
+
+def fetch_history(name,old=None):
+    return fetch_sherdog(name,old) or fightrec_history(name)
 
 def before(profile, when):
     return [b for b in profile.get("bouts",[]) if b["date"]<when]
@@ -223,6 +269,7 @@ def refresh(cards, history, lookup, training_limit=20):
         row=lookup.get(fid)
         p=profiles.get(fid)
         if row is None or not p or not consistent(p,row,today):continue
+        row["career_history_as_of"]=p.get("updated_at")
         bouts=before(p,today)
         s=career_summary(bouts)
         row["career_stats"]=s
