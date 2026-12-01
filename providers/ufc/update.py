@@ -9,6 +9,11 @@ from providers.ufc.feed import publish_verified_feed
 def run():
     history, collected, total = collect_history()
     cards = collect_upcoming()
+    from providers.ufc.schedule import fetch_cards, enrich
+    try:
+        enrich(cards, fetch_cards())
+    except Exception as exc:
+        print("UFC schedule cross-check unavailable:",type(exc).__name__,flush=True)
     from providers.ufc.attributes import physical, official_rankings
     from providers.ufc.outcomes import fit_outcomes, project_outcomes
     fighters, weights, diagnostics = fit(history, physical())
@@ -21,8 +26,9 @@ def run():
     lookup = {p["id"]:p for p in rows}
     for event in cards:
         for fight in event["fights"]:
-            project(fight, fighters, weights)
-            project_outcomes(fight, outcome_state)
+            if fight["status"] == "scheduled":
+                project(fight, fighters, weights)
+                project_outcomes(fight, outcome_state)
             fight["comparison"] = [lookup.get(fight["fighter_"+side+"_id"]) for side in ("a","b")]
     from providers.ufc.availability import verified_reports, apply_reports
     reports = verified_reports(cards)
