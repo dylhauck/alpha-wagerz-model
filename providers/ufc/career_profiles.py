@@ -122,18 +122,18 @@ def ufcstats_profile(fid, expected_name):
         return None
 
 def official_profile_page(page, expected_name, source):
-    # A record in an opponent's fight-history card is not this fighter's record.
-    if not any(name_key(h.get_text(" ", strip=True)) == name_key(expected_name)
-               for h in page.select("h1")):
+    # The official athlete page uses hero-profile__name and
+    # hero-profile__division-body; also support the alternate hero layout.
+    headings = page.select(".hero-profile__name, h1")
+    heading = next((h for h in headings if name_key(h.get_text(" ", strip=True)) == name_key(expected_name)), None)
+    if heading is None:
         return None
-    heading = next(h for h in page.select("h1") if name_key(h.get_text(" ", strip=True)) == name_key(expected_name))
-    hero = heading.find_parent(class_="c-hero") or heading.find_parent(class_="c-hero__content") or heading.parent
-    # Restrict the search to the fighter header, not the opponent cards.
-    header = hero.select_one(".c-hero__headline-suffix")
-    text = header.get_text(" ", strip=True) if header else hero.get_text(" ", strip=True)
+    hero = heading.find_parent(class_="hero-profile") or heading.find_parent(class_="c-hero") or heading.find_parent(class_="c-hero__content")
+    header = (hero or page).select_one(".hero-profile__division-body, .c-hero__headline-suffix")
+    text = header.get_text(" ", strip=True) if header else (hero or heading.parent).get_text(" ", strip=True)
     match = re.search(r"\b(\d+\s*-\s*\d+\s*-\s*\d+)\s*\(\s*W\s*-\s*L\s*-\s*D\s*\)", text, re.I)
     p = {}
-    for label in page.select(".c-bio__field--label"):
+    for label in page.select(".c-bio__label, .c-bio__field--label"):
         value = label.find_next_sibling()
         if not value:
             continue
