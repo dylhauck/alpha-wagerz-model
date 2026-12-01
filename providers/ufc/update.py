@@ -7,7 +7,14 @@ from providers.ufc.feed import publish_verified_feed
 
 
 def run():
-    history, collected, total = collect_history()
+    # Historical outages must not prevent publishing a verified upcoming card.
+    try:
+        history, collected, total = collect_history()
+    except Exception as exc:
+        print(f"UFC history unavailable: {type(exc).__name__}: {exc}",flush=True)
+        history=read(ROOT / "history.json", [])
+        collected=len({f["event_id"] for f in history})
+        total=None
     from providers.ufc.schedule import fetch_cards, enrich, fallback_cards
     espn=[]
     try:
@@ -25,6 +32,14 @@ def run():
         cards=fallback_cards(espn,history)
     else:
         raise RuntimeError("No verified UFC upcoming schedule source available")
+    if not cards:
+        raise RuntimeError("No parseable upcoming UFC cards from either provider")
+    cards.sort(key=lambda e:e["date"])
+    # Publish schedule independently before optional model or market work.
+    # Never attach old probabilities to a newly collected matchup.
+    write(ROOT / "events.json", {"events":cards})
+    publish_verified_feed(ROOT / "events.json", WEB)
+    print(f"UFC schedule published: {len(cards)} cards, first {cards[0]['date']}",flush=True)
     from providers.ufc.attributes import physical, official_rankings
     from providers.ufc.outcomes import fit_outcomes, project_outcomes
     fighters, weights, diagnostics = fit(history, physical())
@@ -44,8 +59,8 @@ def run():
     from providers.ufc.availability import verified_reports, apply_reports
     reports = verified_reports(cards)
     apply_reports(cards,reports)
-    from providers.ufc.markets import markets
     try:
+        from providers.ufc.markets import markets
         quotes = markets(cards, outcome_state)
     except Exception as exc:
         print("UFC live odds unavailable:", type(exc).__name__, flush=True)
