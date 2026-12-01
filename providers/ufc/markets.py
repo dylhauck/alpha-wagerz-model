@@ -14,19 +14,78 @@ def norm(value):
         value=value.get("name") or value.get("team") or ""
     return re.sub(r"[^a-z0-9]","",unicodedata.normalize("NFKD",str(value or "")).lower())
 
-def markets(cards, outcome_state=None):
+def event_list(payload):
+    if isinstance(payload,dict):
+        payload=payload.get("events",payload.get("data",[]))
+    if not isinstance(payload,list):
+        raise ValueError("Invalid UFC market event list")
+    return [e for e in payload if isinstance(e,dict)]
+
+def ufc_event(e):
+    league=e.get("league")
+    if isinstance(league,dict):
+        league=[league.get("slug"),league.get("name")]
+    else:
+        league=[league,e.get("leagueSlug")]
+    # Reject other MMA promotions even if a fighter name happens to match.
+    return any(norm(v).startswith("ufc") or norm(v).startswith("ultimatefightingchampionship") for v in league if v)
+
+def discover_events(key,now):
+    params={"apiKey":key,"status":"pending","from":now.isoformat(),"to":(now+timedelta(days=90)).isoformat()}
+    configured=os.getenv("UFC_ODDS_SPORT","").strip()
+    sport_slugs=list(dict.fromkeys(x for x in (configured,"mixed-martial-arts","mma") if x))
+    found={}
+    for sport in sport_slugs:
+        try:
+            events=event_list(api_get("events",{**params,"sport":sport}))
+            matches=[e for e in events if ufc_event(e)]
+            print(f"UFC odds discovery: sport={sport}, events={len(events)}, UFC={len(matches)}",flush=True)
+            for e in matches:
+                eid=e.get("id") or e.get("eventId")
+                if eid is not None:found[str(eid)]=e
+            if found:break
+        except Exception as exc:
+            print("UFC odds discovery failed:",sport,type(exc).__name__,flush=True)
+    # Some older feeds identify UFC with a league filter but omit league metadata.
+    if not found:
+        for sport in sport_slugs:
+            try:
+                events=event_list(api_get("events",{**params,"sport":sport,"league":os.getenv("UFC_ODDS_LEAGUE","ufc")}))
+                for e in events:
+                    eid=e.get("id") or e.get("eventId")
+                    if eid is not None and (ufc_event(e) or not e.get("league")):found[str(eid)]=e
+                print(f"UFC league-filter discovery: sport={sport}, matches={len(found)}",flush=True)
+                if found:break
+            except Exception as exc:
+                print("UFC league discovery failed:",sport,type(exc).__name__,flush=True)
+    return list(found.values())
+
+def selected_books(key):
+    configured=os.getenv("UFC_ODDS_BOOKMAKERS","").strip()
+    if configured:return configured
+    try:
+        payload=api_get("bookmakers/selected",{"apiKey":key})
+        if isinstance(payload,dict):
+            payload=payload.get("bookmakers",payload.get("selected",payload.get("data",[])))
+        names=[v if isinstance(v,str) else v.get("name") for v in payload if isinstance(v,(str,dict))] if isinstance(payload,list) else []
+        names=list(dict.fromkeys(n for n in names if n))
+        if names:return ",".join(names[:30])
+    except Exception as exc:
+        print("UFC selected bookmaker lookup failed:",type(exc).__name__,flush=True)
+    return "FanDuel,DraftKings"
+
+def markets(cards, outcome_state=None, diagnostics=None):
     load_dotenv()
+    diagnostics=diagnostics if diagnostics is not None else {}
     key=os.getenv("ODDS_API_IO_KEY")
     if not key:
+        diagnostics["status"]="missing_api_key"
+        print("UFC odds unavailable: ODDS_API_IO_KEY not configured",flush=True)
         return {}
-    books=os.getenv("UFC_ODDS_BOOKMAKERS","FanDuel,DraftKings")
+    books=selected_books(key)
     now=datetime.now(timezone.utc)
-    # Configurable provider league slug; never use odds for a different promotion.
-    payload=api_get("events",{"apiKey":key,"sport":"mma","league":os.getenv("UFC_ODDS_LEAGUE","ufc"),
-        "status":"pending","from":now.isoformat(),"to":(now+timedelta(days=90)).isoformat()})
-    events=payload.get("events",payload.get("data",[])) if isinstance(payload,dict) else payload
-    if not isinstance(events,list):
-        raise ValueError("Invalid UFC market event list")
+    events=discover_events(key,now)
+    diagnostics.update(provider_events=len(events),requested_bookmakers=books.split(","))
     targets={}
     for card in cards:
         for f in card["fights"]:
@@ -55,9 +114,13 @@ def markets(cards, outcome_state=None):
                     f["scheduled_rounds"]=int(rounds)
                     f["rounds_source"]="Odds-API.io event"
                 project_outcomes(f,outcome_state)
+    diagnostics["matched_fights"]=len(targets)
+    print(f"UFC odds matches: {len(targets)} of {sum(f.get('status')=='scheduled' for c in cards for f in c['fights'])} scheduled fights",flush=True)
     snapshots=fetch_many(targets,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books}),
         lambda ids:api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":books}),workers=3)
+    diagnostics["snapshots"]=len(snapshots)
     output={}
+    observed=set()
     for eid,(fight,home) in targets.items():
         raw=snapshots.get(eid,{})
         entries=raw.get("bookmakers",{})
@@ -71,15 +134,19 @@ def markets(cards, outcome_state=None):
             for m in items:
                 if not isinstance(m,dict):continue
                 label=market_name(m)
+                observed.add(label)
                 kind=norm(label)
                 for row in rows(m):
                     if kind in ("ml","moneyline","matchwinner","fightwinner"):
                         h,a=american(row.get("home")),american(row.get("away"))
-                        if h is None or a is None:continue
+                        if h is None or a is None or american(row.get("draw")) is not None:continue
                         for side,price in (("a",h if a_home else a),("b",a if a_home else h)):
                             quotes.append({"type":"moneyline","pick":fight["fighter_"+side]+" ML","odds":price,
                                 "probability":fight.get("win_probability_"+side),"bookmaker":book})
                     else:
                         quotes.extend(parse_market(fight,kind,row,book,norm,a_home))
         output[fight["id"]]=quotes
+    diagnostics.update(quoted_fights=sum(bool(q) for q in output.values()),quotes=sum(map(len,output.values())),observed_markets=sorted(observed))
+    diagnostics["status"]="ok" if diagnostics["quotes"] else "no_quotes"
+    print("UFC odds coverage:",diagnostics,flush=True)
     return output
