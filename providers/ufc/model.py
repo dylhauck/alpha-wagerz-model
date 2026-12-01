@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import date
 import math
 import re
+import unicodedata
 
 import numpy as np
 from scipy.optimize import minimize
@@ -90,21 +91,112 @@ def features(a, b, when):
     return np.concatenate((diff, physical))
 
 
+def name_key(name):
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", str(name)).lower())
+
+
+def division_key(value):
+    text = str(value or "").lower()
+    match = re.search(r"light heavyweight|strawweight|flyweight|bantamweight|featherweight|lightweight|welterweight|middleweight|heavyweight", text)
+    return (bout_gender(value), match.group(0)) if match else None
+
+
+def paired_physical(a, b):
+    pa, pb = a.get("physical", {}), b.get("physical", {})
+    return any(pa.get(k) is not None and pb.get(k) is not None for k in ("height_in", "reach_in", "dob"))
+
+
+def cohort(a, b):
+    counts = sorted((len(a["history"]), len(b["history"])))
+    if counts[0] >= 3:
+        return "established"
+    if counts[0] >= 1:
+        return "limited"
+    if counts[1] >= 1:
+        return "newcomer"
+    return "debut" if paired_physical(a, b) else None
+
+
+def fit_win_cohort(samples, labels):
+    n = len(labels)
+    status = {"samples": n, "validated": False}
+    if n < 150:
+        return None, status
+    x, y = np.asarray(samples), np.asarray(labels)
+    train, cal = int(n*.6), int(n*.8)
+    def loss(w):
+        z = x[:train] @ w
+        return np.mean(np.logaddexp(0,z)-y[:train]*z)+.025*np.sum(w*w)
+    def gradient(w):
+        return x[:train].T @ (expit(x[:train] @ w)-y[:train])/train + .05*w
+    fitted = minimize(loss, np.zeros(x.shape[1]), jac=gradient, method="BFGS")
+    if not fitted.success:
+        status["reason"] = "optimizer_failed"
+        return None, status
+    z = x @ fitted.x
+    def calibration(t):
+        v = z[train:cal]*t[0]
+        return np.mean(np.logaddexp(0,v)-y[train:cal]*v)
+    scaling = minimize(calibration,[1.],bounds=[(.05,4.)])
+    if not scaling.success:
+        status["reason"] = "calibration_failed"
+        return None, status
+    pred = expit(z[cal:]*scaling.x[0])
+    brier = float(np.mean((pred-y[cal:])**2))
+    status.update(test_samples=n-cal,brier=brier,validated=brier<.25,
+                  model="Chronological regularized logistic / Elo, holdout tested")
+    return fitted.x*scaling.x[0] if status["validated"] else None,status
+
+
+def resolve_profiles(cards, fighters, physical):
+    """Use exact source identities, including verified aliases for renamed athletes."""
+    names = defaultdict(set)
+    for fid, p in fighters.items():
+        if p.get("name"):
+            names[name_key(p["name"])].add(fid)
+    for fid, p in physical.items():
+        if p.get("name"):
+            names[name_key(p["name"])].add(fid)
+    # UFC official athlete page https://www.ufc.com/athlete/matthieu-letho-duclos
+    # uses the short form Matthieu Duclos in its heading.
+    aliases = {"matthieulethoduclos": "matthieuduclos"}
+    for card in cards:
+        for fight in card["fights"]:
+            for side in ("a","b"):
+                id_key = "fighter_"+side+"_id"
+                fid = fight[id_key]
+                name = fight["fighter_"+side]
+                if fid not in fighters and fid not in physical:
+                    k = name_key(name)
+                    matches = names.get(aliases.get(k,k),set())
+                    if len(matches)>1:
+                        target = division_key(fight.get("weight_class"))
+                        matches = {i for i in matches if target and division_key(fighters.get(i,{}).get("weight_class"))==target}
+                    if len(matches)==1:
+                        fid = next(iter(matches))
+                        fight[id_key] = fid
+                if fid not in fighters and fid in physical:
+                    p = new_fighter()
+                    p.update(name=name,weight_class=fight.get("weight_class"),physical=physical[fid])
+                    fighters[fid] = p
+
+
 def fit(history, physical=None):
     physical = physical or {}
     fighters = defaultdict(new_fighter)
-    samples, labels = [], []
+    samples, labels = defaultdict(list), defaultdict(list)
     for f in sorted(history, key=lambda x: (x["date"], x["id"])):
         a, b = (fighters[f["fighter_" + s + "_id"]] for s in ("a", "b"))
         a["physical"] = physical.get(f["fighter_a_id"], {})
         b["physical"] = physical.get(f["fighter_b_id"], {})
         winner = f.get("winner_id")
         valid = winner in (f["fighter_a_id"], f["fighter_b_id"])
-        if valid and min(len(a["history"]), len(b["history"])) >= 3:
-            x = features(a, b, f["date"])
+        group = cohort(a,b)
+        if valid and group:
+            x = features(a,b,f["date"])
             y = int(winner == f["fighter_a_id"])
-            samples.append(x)
-            labels.append(y)
+            samples[group].append(x)
+            labels[group].append(y)
         if valid:
             y = int(winner == f["fighter_a_id"])
             expected = float(expit((a["rating"] - b["rating"]) * math.log(10) / 400))
@@ -128,30 +220,14 @@ def fit(history, physical=None):
                 "opponent_id":f["fighter_" + opponent + "_id"], "result":result,
                 "weight_class":f.get("weight_class"), "gender":bout_gender(f.get("weight_class")),
                 "method":f.get("method"), "round":f.get("round"), "time":f.get("time")})
-    diagnostics = {"samples":len(samples), "validated":False}
-    if len(samples) < 150:
-        return fighters, None, diagnostics
-    x, y = np.asarray(samples), np.asarray(labels)
-    n = len(y)
-    train, cal = int(n * .6), int(n * .8)
-    def loss(w):
-        z = x[:train] @ w
-        return np.mean(np.logaddexp(0, z) - y[:train]*z) + .025 * np.sum(w*w)
-    fitted = minimize(loss, np.zeros(x.shape[1]), method="BFGS")
-    if not fitted.success:
-        return fighters, None, diagnostics
-    z = x @ fitted.x
-    def calibration(t):
-        v = z[train:cal] * t[0]
-        return np.mean(np.logaddexp(0,v)-y[train:cal]*v)
-    scaling = minimize(calibration, [1.], bounds=[(.05, 4.)])
-    if not scaling.success:
-        return fighters, None, diagnostics
-    pred = expit(z[cal:] * scaling.x[0])
-    brier = float(np.mean((pred-y[cal:])**2))
-    diagnostics.update(test_samples=n-cal, brier=brier, validated=brier < .25,
-                       model="Chronological regularized logistic / Elo, holdout tested")
-    return fighters, fitted.x * scaling.x[0] if diagnostics["validated"] else None, diagnostics
+    models, reports = {}, {}
+    for group in ("established","limited","newcomer","debut"):
+        model, report = fit_win_cohort(samples[group],labels[group])
+        reports[group] = report
+        if model is not None:
+            models[group] = model
+    diagnostics = {**reports["established"], "cohorts": reports}
+    return fighters, models, diagnostics
 
 
 def fighter_rows(fighters):
@@ -171,16 +247,14 @@ def project(f, fighters, weights):
                     for p in (a,b) if p for h in reversed(p["history"][-5:])]
     f["head_to_head"] = [h for h in a["history"] if h["opponent_id"] == f["fighter_b_id"]] if a else []
     f["win_probability_a"] = f["win_probability_b"] = None
-    if weights is None or not a or not b or min(len(a["history"]),len(b["history"])) < 3:
+    # A missing fighter profile is a zero-observation prior, not an invented record.
+    a, b = a or new_fighter(), b or new_fighter()
+    group = cohort(a,b)
+    model = weights.get(group) if weights is not None else None
+    if model is None:
         return f
-    prob = float(expit(features(a,b,f["date"]) @ weights))
+    prob = float(expit(features(a,b,f["date"]) @ model))
+    f["win_model_status"] = {"established":"Historical UFC model","limited":"Limited-history UFC model","newcomer":"Newcomer UFC model","debut":"Physical-attribute debut model"}[group]
+    f["win_model_cohort"] = group
     f["win_probability_a"],f["win_probability_b"] = prob,1-prob
-    # Empirical shrinkage of winning methods; explicitly not calibrated.
-    methods = ("KO/TKO","Submission","Decision")
-    f["method_probabilities"] = {}
-    for p,chance in ((a,prob),(b,1-prob)):
-        total = sum(p["methods"].values())
-        for m in methods:
-            f["method_probabilities"][p["name"]+" by "+m] = chance*(p["methods"][m]+1)/(total+3)
-    f["method_model_status"] = "Uncalibrated empirical conditional method estimates"
     return f
