@@ -42,7 +42,7 @@ class UFCTests(unittest.TestCase):
                 parse_count(value)
     def test_career_profile_does_not_overwrite_tracked_record(self):
         p=espn_profile({"displayRecord":"14-1-0","athlete":{"fullName":"Synthetic Fighter",
-            "displayHeight":"5' 11\\\"","displayReach":"73\\\"","stance":{"text":"Orthodox"}}},"test")
+            "displayHeight":'5\' 11"',"displayReach":'73"',"stance":{"text":"Orthodox"}}},"test")
         row={"wins":None,"losses":None,"stats":{},"physical":{"height_in":None}}
         merge(row,p)
         self.assertEqual(row["career_record"],{"wins":14,"losses":1,"draws":0})
