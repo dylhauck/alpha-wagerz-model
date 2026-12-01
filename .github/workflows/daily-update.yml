@@ -183,6 +183,14 @@ jobs:
           restore-keys: |
             nhl-period-scores-
 
+      - name: Restore UFC historical data
+        uses: actions/cache/restore@v4
+        with:
+          path: alpha-wagerz-model/data/cache/ufc
+          key: ufc-history-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ufc-history-v2-
+
       - name: Run Alpha Wagerz full update
         id: full_update
         working-directory: alpha-wagerz-model
@@ -204,6 +212,13 @@ jobs:
             NBA_MATCHUPS_TEAM="$team" python -u -m model.nba.player_matchups
             echo "::endgroup::"
           done
+
+      - name: Save UFC historical data
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: alpha-wagerz-model/data/cache/ufc
+          key: ufc-history-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save NHL historical period scoring cache
         if: always()
