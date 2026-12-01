@@ -20,7 +20,7 @@ def download(name):
     return list(csv.DictReader(io.StringIO(r.text)))
 
 def bulk_history():
-    cache=CACHE/"bulk_history_v1.json"
+    cache=CACHE/"bulk_history_v2.json"
     old=read(cache,{})
     try:
         if (datetime.now(timezone.utc)-datetime.fromisoformat(old["updated_at"])).days<3:
@@ -59,12 +59,16 @@ def bulk_history():
                "fighter_a_id":a,"fighter_b_id":b,"weight_class":row.get("WEIGHTCLASS"),"method":row.get("METHOD"),
                "round":row.get("ROUND"),"time":row.get("TIME"),"winner_id":a if outcome=="w/l" else b if outcome=="l/w" else None}
             if fmt and len(fmt[2].split("-"))==int(fmt[1]):f["scheduled_rounds"]=int(fmt[1])
-            # Three reported judge score pairs; store only absolute decision margin
-            # because the order of score pairs is not guaranteed to be fighter order.
+            # Orient aggregate points by the majority of judges, not corner order.
+            # A split-decision winner may have fewer aggregate points.
             if "dec" in str(f["method"]).lower():
                 scores=re.findall(r"\b(\d{2})\s*-\s*(\d{2})\b",row.get("DETAILS",""))
                 if len(scores)==3:
-                    f["decision_margin_abs"]=abs(sum(int(x)-int(y) for x,y in scores))
+                    deltas=[int(x)-int(y) for x,y in scores]
+                    positive=sum(d>0 for d in deltas)
+                    negative=sum(d<0 for d in deltas)
+                    if max(positive,negative)>=2:
+                        f["decision_margin"]=sum(deltas)*(1 if positive>=2 else -1)
             for col,field in (("KD","knockdowns"),("SIG.STR.","strikes"),("TD","takedowns"),("SUB.ATT","submission_attempts")):
                 values=[]
                 for name in pair:
