@@ -9,7 +9,7 @@ URL="https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard"
 def key(s):
     return re.sub(r"[^a-z0-9]","",unicodedata.normalize("NFKD",str(s)).lower())
 
-def fetch_cards(days=60):
+def fetch_cards(days=120):
     now=datetime.now(timezone.utc)
     dates=now.strftime("%Y%m%d")+"-"+(now+timedelta(days=days)).strftime("%Y%m%d")
     response=requests.get(URL,params={"dates":dates,"limit":100},timeout=(4,10))
@@ -61,7 +61,7 @@ def fallback_cards(events,history):
     for event in events:
         name=event.get("name","")
         if not name.startswith("UFC") or not event.get("id"):continue
-        if event.get("status",{}).get("type",{}).get("state")!="pre":continue
+        if event.get("status",{}).get("type",{}).get("state") in ("post","in"):continue
         try:
             start=datetime.fromisoformat(event["date"].replace("Z","+00:00"))
             if start.tzinfo is None:continue
@@ -73,14 +73,16 @@ def fallback_cards(events,history):
         for bout in event.get("competitions",[]):
             athletes=bout.get("competitors",[])
             status=bout.get("status",{}).get("type",{})
-            if len(athletes)!=2 or status.get("name")!="STATUS_SCHEDULED" or not bout.get("id"):continue
+            scheduled=status.get("name")=="STATUS_SCHEDULED" or (status.get("state")=="pre" and status.get("name") not in ("STATUS_CANCELED","STATUS_CANCELLED","STATUS_POSTPONED","STATUS_SUSPENDED"))
+            if len(athletes)!=2 or not scheduled or not bout.get("id"):continue
             pair=[]
             for c in athletes:
                 athlete=c.get("athlete",{})
-                nm=athlete.get("fullName") or athlete.get("displayName")
-                if not nm or not c.get("id"):break
+                nm=athlete.get("fullName") or athlete.get("displayName") or c.get("displayName")
+                aid=c.get("id") or athlete.get("id")
+                if not nm or not aid:break
                 matches=names[key(nm)]
-                fid=next(iter(matches)) if len(matches)==1 else "espn-"+str(c["id"])
+                fid=next(iter(matches)) if len(matches)==1 else "espn-"+str(aid)
                 pair.append((nm,fid))
             if len(pair)!=2 or pair[0][1]==pair[1][1]:continue
             a,b=pair
