@@ -138,8 +138,10 @@ def run():
     # fixtures but return no prices. Use ESPN's separate bout-odds feed
     # for missing moneyline/total markets, not historical or guessed odds.
     try:
-        from providers.ufc.espn_odds import supplement
-        quotes = supplement(cards, espn, quotes, diagnostics.setdefault("market_coverage", {}))
+        from providers.ufc.espn_odds import supplement, supplement_methods
+        coverage = diagnostics.setdefault("market_coverage", {})
+        quotes = supplement(cards, espn, quotes, coverage)
+        quotes = supplement_methods(cards, espn, quotes, coverage)
     except Exception as exc:
         diagnostics.setdefault("market_coverage", {})["espn_fallback_error"] = type(exc).__name__
         print("UFC ESPN odds fallback unavailable:", type(exc).__name__, flush=True)
