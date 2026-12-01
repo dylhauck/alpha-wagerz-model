@@ -74,7 +74,7 @@ def run():
     except Exception as exc:
         print("Official UFC rankings unavailable:", type(exc).__name__, flush=True)
     write(WEB / "changes.json", {"updated_at":now,"changes":changes,"confirmed_reports":reports})
-    write(WEB / "injuries.json", {"updated_at":now,"injuries":reports})
+    # UFC availability is represented by fight-card changes, not a separate injury feed.
     write(WEB / "model_status.json", diagnostics)
     print("UFC updated:",collected,"of",total,"historical events;",len(cards),"upcoming events;",diagnostics,flush=True)
 
