@@ -6,6 +6,7 @@ from providers.ufc.market_outcomes import parse_market
 from providers.ufc.markets import norm
 from providers.ufc.schedule import enrich
 from providers.ufc.availability import apply_reports
+from providers.ufc.model import bout_gender, career_gender
 
 class UFCTests(unittest.TestCase):
     def setUp(self):
@@ -16,6 +17,13 @@ class UFCTests(unittest.TestCase):
                             {"side":"b","method":"Submission","round":2,"half":1,"probability":.2},
                             {"side":"b","method":"Decision","round":3,"half":1,"probability":.2}],
                 "decision_margin_distribution":{"3":1.}}
+    def test_historical_gender(self):
+        self.assertEqual(bout_gender("UFC Women's Flyweight Title Bout"), "women")
+        self.assertEqual(bout_gender("Light Heavyweight Bout"), "men")
+        self.assertEqual(career_gender({"history":[{"gender":"women","weight_class":"Women's Flyweight"},{"gender":None,"weight_class":"Catch Weight Bout"}]}), "women")
+        self.assertEqual(career_gender({"history":[{"gender":None,"weight_class":"Open Weight Bout"}]}), "men")
+        self.assertIsNone(career_gender({"history":[{"gender":None,"weight_class":None}]}))
+        self.assertIsNone(career_gender({"history":[{"gender":"men"},{"gender":"women"}]}))
     def test_distribution(self):
         p=temper(raw(Counter(),Counter(),defaultdict(float),3),1.2)
         self.assertAlmostEqual(sum(p),1)
