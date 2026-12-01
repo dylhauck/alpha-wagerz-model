@@ -295,9 +295,10 @@ def refresh(cards, history, lookup, training_limit=20):
         if not row.get("career_record") or "espn.com" in row.get("career_record_source",""):
             row["career_record"]={k:s[k] for k in ("wins","losses","draws","no_contests")}
             row["career_record_source"]=p["source"]
-        if not row.get("wins") and not row.get("losses") and not row.get("other"):
-            row["career_rating"]=rating_estimate(p,today,points,names)
-            row["career_rating_source"]="Professional fight results, recency and known opponent rating; descriptive estimate"
+        # Career and UFC ratings are distinct, even for established fighters.
+        row["career_rating"]=rating_estimate(p,today,points,names)
+        row["career_rating_source"]="Professional fight results, recency and known opponent rating; descriptive estimate"
+        if row.get("career_rating") is not None:
             row.pop("initial_rating",None)
     # Require the actual historical target bout to be present on both profiles.
     # This prevents same-name mismatches and training on partial careers.
