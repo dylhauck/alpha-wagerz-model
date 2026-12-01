@@ -21,6 +21,21 @@ def parse_market(fight,kind,row,book,norm,a_home):
         over=probability(fight,lambda x:x["round"]-1+(1 if x["half"] else 0)>line)
         add("total","Over "+str(line)+" rounds",row.get("over"),over)
         add("total","Under "+str(line)+" rounds",row.get("under"),None if over is None else 1-over)
+    elif kind in ("pointspread","fightspread","spread","handicap") and norm(book)=="draftkings":
+        # DraftKings: finish winner covers either side; decisions use combined judges' scores.
+        try: line=float(row.get("hdp",row.get("line",row.get("point"))))
+        except (TypeError,ValueError):return []
+        if abs(line)%1!=.5:return []
+        dist=fight.get("decision_margin_distribution")
+        for side,handicap,price in (("a",line if a_home else -line,row.get("home") if a_home else row.get("away")),("b",-line if a_home else line,row.get("away") if a_home else row.get("home"))):
+            p=None
+            if dist and fight.get("outcomes"):
+                finish=probability(fight,lambda x:x["side"]==side and x["method"]!="Decision")
+                win_dec=probability(fight,lambda x:x["side"]==side and x["method"]=="Decision")
+                lose_dec=probability(fight,lambda x:x["side"]!=side and x["method"]=="Decision")
+                p=finish+sum(v*(win_dec*(float(k)+handicap>0)+lose_dec*(-float(k)+handicap>0)) for k,v in dist.items())
+            add("spread",fight["fighter_"+side]+" "+format(handicap,"+g")+" points",price,p)
+            if quotes:quotes[-1]["model_status"]="Pooled scorecard baseline; not independently calibrated"
     elif kind in ("fightdistance","goesthedistance","fighttogothedistance"):
         p=probability(fight,lambda x:x["method"]=="Decision")
         add("distance","Goes the distance — Yes",row.get("yes"),p)
@@ -43,7 +58,5 @@ def parse_market(fight,kind,row,book,norm,a_home):
                 rnd=int(match[1])
                 p=probability(fight,lambda x:x["side"]==side and x["round"]==rnd and x["method"]!="Decision")
                 add("round",name+" wins in round "+str(rnd),price,p)
-    # Generic spreads are not assigned a probability: point, round and
-    # scorecard handicaps have different settlement rules. Require a
-    # documented settlement-specific distribution before making a pick.
+    # Other bookmakers and unrecognized handicaps stay unavailable.
     return quotes
