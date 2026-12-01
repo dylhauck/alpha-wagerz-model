@@ -909,7 +909,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 683953,Travis Bazzana,114,Cleveland Guardians,CLE,2B,Second Base,L,R
 691414,Yorman Gómez,114,Cleveland Guardians,CLE,P,Pitcher,R,R
 691182,Adael Amador,115,Colorado Rockies,COL,2B,Second Base,S,R
-680604,Blas Castaño,115,Colorado Rockies,COL,P,Pitcher,R,R
 690924,Braxton Fulford,115,Colorado Rockies,COL,C,Catcher,R,R
 657514,Brennan Bernardino,115,Colorado Rockies,COL,P,Pitcher,L,L
 664954,Brett Sullivan,115,Colorado Rockies,COL,C,Catcher,L,R
@@ -938,6 +937,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 666160,Mickey Moniak,115,Colorado Rockies,COL,LF,Outfielder,L,R
 693308,Nick Frasso,115,Colorado Rockies,COL,P,Pitcher,R,R
 663776,Patrick Sandoval,115,Colorado Rockies,COL,P,Pitcher,L,L
+807747,Rikuu Nishida,115,Colorado Rockies,COL,RF,Outfielder,L,R
 663372,Ryan Feltner,115,Colorado Rockies,COL,P,Pitcher,R,R
 690022,Ryan Ritter,115,Colorado Rockies,COL,SS,Shortstop,R,R
 694514,Sterlin Thompson,115,Colorado Rockies,COL,RF,Outfielder,L,R
