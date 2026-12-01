@@ -1,12 +1,15 @@
 """Deterministic UFC contract checks (synthetic test data only)."""
 import unittest
+import numpy as np
 from collections import Counter,defaultdict
 from providers.ufc.outcomes import raw,temper,CLASSES,label
 from providers.ufc.market_outcomes import parse_market
 from providers.ufc.markets import norm
 from providers.ufc.schedule import enrich
 from providers.ufc.availability import apply_reports
-from providers.ufc.model import bout_gender, career_gender
+from providers.ufc.model import bout_gender, career_gender, new_fighter, cohort, features, project
+from providers.ufc.methods import project_methods
+from providers.ufc.bootstrap import unique_fighter_id
 
 class UFCTests(unittest.TestCase):
     def setUp(self):
@@ -24,6 +27,33 @@ class UFCTests(unittest.TestCase):
         self.assertEqual(career_gender({"history":[{"gender":None,"weight_class":"Open Weight Bout"}]}), "men")
         self.assertIsNone(career_gender({"history":[{"gender":None,"weight_class":None}]}))
         self.assertIsNone(career_gender({"history":[{"gender":"men"},{"gender":"women"}]}))
+    def test_sparse_win_cohort_and_method_totals(self):
+        a=new_fighter()
+        a.update(name="Fighter A",rating=1532.)
+        a["history"].append({"date":"2026-01-01","result":"W","opponent":"Previous opponent","opponent_id":"x","method":"KO/TKO"})
+        self.f["date"]="2026-04-01"
+        self.assertEqual(cohort(a,new_fighter()),"newcomer")
+        # Fixed synthetic coefficients exercise inference, not claimed accuracy.
+        weights=np.zeros(len(features(a,new_fighter(),self.f["date"])))
+        weights[0]=1.
+        project(self.f,{"a":a},{"newcomer":weights})
+        self.assertGreater(self.f["win_probability_a"],.5)
+        self.assertAlmostEqual(self.f["win_probability_a"]+self.f["win_probability_b"],1.)
+        self.assertEqual(self.f["win_model_cohort"],"newcomer")
+        method_state=(defaultdict(Counter,{"a":Counter({"KO/TKO":3})}),defaultdict(Counter),Counter({"KO/TKO":400,"Submission":200,"Decision":400}),{},1.)
+        project_methods(self.f,method_state)
+        probabilities=self.f["method_probabilities"]
+        self.assertEqual(len(probabilities),6)
+        for side in ("a","b"):
+            self.assertAlmostEqual(sum(probabilities[self.f["fighter_"+side]+" by "+m] for m in ("KO/TKO","Submission","Decision")),self.f["win_probability_"+side])
+    def test_no_evidence_no_model(self):
+        self.f["date"]="2026-04-01"
+        project(self.f,{},{"newcomer":np.zeros(11)})
+        self.assertIsNone(self.f["win_probability_a"])
+        self.assertIsNone(self.f["win_probability_b"])
+    def test_duplicate_name_division_resolution(self):
+        self.assertEqual(unique_fighter_id({"fly","middle"},{"fly":125,"middle":185},"Flyweight Bout"),"fly")
+        self.assertIsNone(unique_fighter_id({"a","b"},{"a":125,"b":125},"Flyweight Bout"))
     def test_distribution(self):
         p=temper(raw(Counter(),Counter(),defaultdict(float),3),1.2)
         self.assertAlmostEqual(sum(p),1)
