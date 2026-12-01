@@ -14,6 +14,78 @@ def norm(value):
         value=value.get("name") or value.get("team") or ""
     return re.sub(r"[^a-z0-9]","",unicodedata.normalize("NFKD",str(value or "")).lower())
 
+def participant(value):
+    if isinstance(value,dict):
+        for k in ("name","fullName","displayName","full_name","display_name","team","fighter","athlete"):
+            if value.get(k):
+                name=participant(value[k])
+                if name:return name
+        return ""
+    return str(value or "").strip()
+
+def event_participants(event):
+    def side(s):
+        for k in (s,s+"Team",s+"_team",s+"Name",s+"_name",s+"Fighter"):
+            name=participant(event.get(k))
+            if name:return name
+        return ""
+    return side("home"),side("away")
+
+def tokens(name):
+    cleaned=unicodedata.normalize("NFKD",participant(name).casefold())
+    cleaned="".join(c for c in cleaned if not unicodedata.combining(c))
+    # Hyphenated and apostrophized names must not become separate identities.
+    cleaned=re.sub(r"[-'’]","",cleaned)
+    return tuple(re.findall(r"[a-z0-9]+",cleaned))
+
+# Explicitly known public alternate name, not fuzzy surname matching.
+ALIASES={"sharamagomedov":"sharabutdinmagomedov",
+         "sharaputdinmagomedov":"sharabutdinmagomedov"}
+
+def name_forms(name):
+    t=tokens(name)
+    forms={norm(name),"".join(t)}
+    if len(t)>1:
+        forms.add("".join(reversed(t)))
+        # Last-name-first with multiple given names.
+        forms.add("".join(t[1:]+t[:1]))
+        forms.add("".join(t[-1:]+t[:-1]))
+    forms={ALIASES.get(v,v) for v in forms if v}
+    return forms
+
+def same_name(a,b):
+    return bool(name_forms(a)&name_forms(b))
+
+def event_stamp(event):
+    value=event.get("date") or event.get("startTime") or event.get("commence_time") or event.get("startDate") or event.get("start_time")
+    try:
+        if isinstance(value,(int,float)) and not isinstance(value,bool):
+            return datetime.fromtimestamp(value/1000 if value>1e11 else value,timezone.utc)
+        stamp=datetime.fromisoformat(str(value).replace("Z","+00:00"))
+        if stamp.tzinfo is not None:return stamp
+    except (ValueError,TypeError,OverflowError,OSError):pass
+    return None
+
+def match_event(fight,card,events):
+    from zoneinfo import ZoneInfo
+    day=datetime.fromisoformat(card["date"]).date()
+    choices={}
+    for e in events:
+        home,away=event_participants(e)
+        direct=same_name(fight["fighter_a"],home) and same_name(fight["fighter_b"],away)
+        reverse=same_name(fight["fighter_b"],home) and same_name(fight["fighter_a"],away)
+        if direct==reverse:continue
+        stamp=event_stamp(e)
+        eid=e.get("id") or e.get("eventId")
+        if not eid or stamp is None:continue
+        delta=abs((stamp.astimezone(ZoneInfo("America/Chicago")).date()-day).days)
+        if delta>1:continue
+        choices[str(eid)]=(delta,direct,stamp,e)
+    if not choices:return None
+    best=min(x[0] for x in choices.values())
+    matches=[(eid,x[1],x[2],x[3]) for eid,x in choices.items() if x[0]==best]
+    return matches[0] if len(matches)==1 else None
+
 def event_list(payload):
     if isinstance(payload,dict):
         payload=payload.get("events",payload.get("data",[]))
@@ -90,23 +162,11 @@ def markets(cards, outcome_state=None, diagnostics=None):
     for card in cards:
         for f in card["fights"]:
             if f.get("status") != "scheduled":continue
-            names={norm(f["fighter_a"]),norm(f["fighter_b"])}
-            matches=[]
-            for e in events:
-                if not isinstance(e,dict):continue
-                home=norm(e.get("home") or e.get("homeTeam") or e.get("home_team"))
-                away=norm(e.get("away") or e.get("awayTeam") or e.get("away_team"))
-                dt=e.get("date") or e.get("startTime") or e.get("commence_time")
-                try:
-                    stamp=datetime.fromisoformat(str(dt).replace("Z","+00:00"))
-                    if stamp.tzinfo is None:continue
-                    if abs((stamp.date()-datetime.fromisoformat(card["date"]).date()).days)>1:continue
-                except (ValueError,TypeError):continue
-                if {home,away}==names and (e.get("id") or e.get("eventId")):
-                    matches.append((str(e.get("id") or e.get("eventId")),home,stamp,e))
-            if len(matches)==1:
-                eid,home,stamp,event=matches[0]
-                targets[eid]=(f,home)
+            match=match_event(f,card,events)
+            if match:
+                eid,a_home,stamp,event=match
+                targets[eid]=(f,a_home)
+                f["market_event_id"]=eid
                 # Sportsbook event times may be placeholders; never override broadcast times.
                 f["market_start_time"]=stamp.isoformat()
                 rounds=event.get("scheduledRounds",event.get("scheduled_rounds"))
@@ -114,6 +174,12 @@ def markets(cards, outcome_state=None, diagnostics=None):
                     f["scheduled_rounds"]=int(rounds)
                     f["rounds_source"]="Odds-API.io event"
                 project_outcomes(f,outcome_state)
+    # Public matchup metadata, not API credentials or full provider responses.
+    diagnostics["provider_event_sample"]=[{"id":e.get("id"),"home":event_participants(e)[0],
+        "away":event_participants(e)[1],"date":str(e.get("date") or e.get("startTime") or ""),
+        "league":e.get("league")} for e in events[:15]]
+    diagnostics["unmatched_fights"]=[{"date":c["date"],"a":f["fighter_a"],"b":f["fighter_b"]}
+        for c in cards for f in c["fights"] if f.get("status")=="scheduled" and not f.get("market_event_id")]
     diagnostics["matched_fights"]=len(targets)
     print(f"UFC odds matches: {len(targets)} of {sum(f.get('status')=='scheduled' for c in cards for f in c['fights'])} scheduled fights",flush=True)
     snapshots=fetch_many(targets,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books}),
@@ -121,16 +187,17 @@ def markets(cards, outcome_state=None, diagnostics=None):
     diagnostics["snapshots"]=len(snapshots)
     output={}
     observed=set()
-    for eid,(fight,home) in targets.items():
+    for eid,(fight,a_home) in targets.items():
         raw=snapshots.get(eid,{})
         entries=raw.get("bookmakers",{})
         if isinstance(entries,list):
-            entries={str(b.get("name") or b.get("title")):b.get("markets",[]) for b in entries if isinstance(b,dict)}
+            entries={str(b.get("name") or b.get("title") or b.get("key")):b.get("markets") or b.get("odds") or [] for b in entries if isinstance(b,dict)}
         if not isinstance(entries,dict):continue
         quotes=[]
-        a_home=norm(fight["fighter_a"])==home
         for book,items in entries.items():
-            if norm(book) not in {norm(b) for b in books.split(",")} or not isinstance(items,list):continue
+            if norm(book) not in {norm(b) for b in books.split(",")}:continue
+            if isinstance(items,dict):items=[dict(v,name=v.get("name") or k) for k,v in items.items() if isinstance(v,dict)]
+            if not isinstance(items,list):continue
             for m in items:
                 if not isinstance(m,dict):continue
                 label=market_name(m)
