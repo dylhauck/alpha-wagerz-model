@@ -11,8 +11,9 @@ ATTR_URL = "https://raw.githubusercontent.com/Greco1899/scrape_ufc_stats/main/uf
 RANK_URL = "https://www.ufc.com/rankings"
 
 def physical():
-    path = CACHE / "physical.json"
+    path = CACHE / "physical_v2.json"
     old = read(path, {})
+    fallback = old or read(CACHE / "physical.json", {})
     try:
         stamp = datetime.fromisoformat(old.get("updated_at", ""))
         if (datetime.now(timezone.utc)-stamp).days < 7:
@@ -33,6 +34,7 @@ def physical():
             except ValueError:
                 dob = None
             result[identifier(row["URL"])] = {
+                "name": row["FIGHTER"].strip(),
                 "height_in": int(h[1])*12+int(h[2]) if h else None,
                 "reach_in": float(reach[1]) if reach else None,
                 "dob":dob, "stance":row.get("STANCE") or None,
@@ -43,7 +45,7 @@ def physical():
         return result
     except (requests.RequestException, ValueError, KeyError) as exc:
         print("UFC physical data unavailable:",type(exc).__name__,flush=True)
-        return old.get("fighters",{})
+        return fallback.get("fighters",{})
 
 def official_rankings():
     """Read official division tables. Never substitute Alpha ratings."""
