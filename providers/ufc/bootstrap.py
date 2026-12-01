@@ -1,0 +1,84 @@
+"""Bulk historical bootstrap from UFCStats-derived CSV snapshots.
+
+Exact unique names link to UFCStats IDs; ambiguous names are excluded.
+Incremental live collection remains the authoritative source for current cards.
+"""
+import csv
+import io
+import re
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import requests
+from providers.ufc.collect import CACHE, read, write, identifier
+
+BASE="https://raw.githubusercontent.com/Greco1899/scrape_ufc_stats/main/"
+
+def download(name):
+    r=requests.get(BASE+name,timeout=(5,20))
+    r.raise_for_status()
+    return list(csv.DictReader(io.StringIO(r.text)))
+
+def bulk_history():
+    cache=CACHE/"bulk_history_v1.json"
+    old=read(cache,{})
+    try:
+        if (datetime.now(timezone.utc)-datetime.fromisoformat(old["updated_at"])).days<3:
+            return old["events"]
+    except (KeyError,ValueError,TypeError):pass
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            events,results,stats,people=pool.map(download,["ufc_event_details.csv","ufc_fight_results.csv","ufc_fight_stats.csv","ufc_fighter_tott.csv"])
+        names=defaultdict(set)
+        for row in people:
+            if row.get("FIGHTER") and row.get("URL"):
+                names[row["FIGHTER"].strip().casefold()].add(identifier(row["URL"]))
+        event_map={r["EVENT"]: (identifier(r["URL"]),datetime.strptime(r["DATE"],"%B %d, %Y").date().isoformat()) for r in events if r.get("DATE") and r.get("URL")}
+        stat_map=defaultdict(dict)
+        for row in stats:
+            if row.get("ROUND","").strip().lower() not in ("round 1","round 2","round 3","round 4","round 5","1","2","3","4","5"):continue
+            key=(row["EVENT"],row["BOUT"],row["FIGHTER"].strip().casefold())
+            stat_map[key][row["ROUND"].strip().lower().replace("round ","")]=row
+        out=defaultdict(list)
+        seen=set()
+        today=datetime.now(timezone.utc).date().isoformat()
+        for row in results:
+            pair=row.get("BOUT","").split(" vs. ")
+            if len(pair)!=2 or row.get("EVENT") not in event_map or not row.get("URL"):continue
+            ids=[names[n.strip().casefold()] for n in pair]
+            if any(len(v)!=1 for v in ids):continue
+            a,b=[next(iter(v)) for v in ids]
+            if a==b:continue
+            eid,day=event_map[row["EVENT"]]
+            fid=identifier(row["URL"])
+            if fid in seen or day>=today:continue
+            seen.add(fid)
+            outcome=row.get("OUTCOME","").strip().lower()
+            fmt=re.match(r"^([35])\s*Rnd\s*\((5-5-5(?:-5-5)?)\)",row.get("TIME FORMAT",""))
+            f={"id":fid,"event_id":eid,"date":day,"status":"completed","fighter_a":pair[0],"fighter_b":pair[1],
+               "fighter_a_id":a,"fighter_b_id":b,"weight_class":row.get("WEIGHTCLASS"),"method":row.get("METHOD"),
+               "round":row.get("ROUND"),"time":row.get("TIME"),"winner_id":a if outcome=="w/l" else b if outcome=="l/w" else None}
+            if fmt and len(fmt[2].split("-"))==int(fmt[1]):f["scheduled_rounds"]=int(fmt[1])
+            # Three reported judge score pairs; store only absolute decision margin
+            # because the order of score pairs is not guaranteed to be fighter order.
+            if "dec" in str(f["method"]).lower():
+                scores=re.findall(r"\b(\d{2})\s*-\s*(\d{2})\b",row.get("DETAILS",""))
+                if len(scores)==3:
+                    f["decision_margin_abs"]=abs(sum(int(x)-int(y) for x,y in scores))
+            for col,field in (("KD","knockdowns"),("SIG.STR.","strikes"),("TD","takedowns"),("SUB.ATT","submission_attempts")):
+                values=[]
+                for name in pair:
+                    rows=stat_map[(row["EVENT"],row["BOUT"],name.strip().casefold())]
+                    try:
+                        expected=int(row["ROUND"])
+                        if len(rows)!=expected:raise ValueError()
+                        values.append(sum(int(v[col].split()[0]) for v in rows.values()))
+                    except (ValueError,KeyError,IndexError,TypeError):break
+                if len(values)==2:f[field]=values
+            out[eid].append(f)
+        if len(out)<500 or sum(map(len,out.values()))<5000:raise ValueError("Incomplete UFC history snapshot")
+        write(cache,{"updated_at":datetime.now(timezone.utc).isoformat(),"events":dict(out),"source":BASE})
+        return dict(out)
+    except (requests.RequestException,ValueError,KeyError,TypeError) as exc:
+        print("UFC bulk history unavailable:",type(exc).__name__,flush=True)
+        return old.get("events",{})
