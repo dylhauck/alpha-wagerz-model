@@ -48,7 +48,8 @@ def markets(cards, outcome_state=None):
             if len(matches)==1:
                 eid,home,stamp,event=matches[0]
                 targets[eid]=(f,home)
-                f["scheduled_time"]=stamp.isoformat()
+                # Sportsbook event times may be placeholders; never override broadcast times.
+                f["market_start_time"]=stamp.isoformat()
                 rounds=event.get("scheduledRounds",event.get("scheduled_rounds"))
                 if str(rounds) in ("3","5") and f.get("scheduled_rounds") not in (3,5):
                     f["scheduled_rounds"]=int(rounds)
