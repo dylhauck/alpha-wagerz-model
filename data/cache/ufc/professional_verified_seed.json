@@ -1,0 +1,145 @@
+{
+  "anvarbekdaniyalbekov": {
+    "name": "Anvarbek Daniyalbekov",
+    "source": "https://www.sherdog.com/fighter/Anvarbek-Daniyalbekov-274397",
+    "secondary_source": "https://www.fightmatrix.com/fighter-profile/Anvarbek%20Daniyalbekov/184489/",
+    "updated_at": "2026-12-01T19:00:00+00:00",
+    "bouts": [
+      {
+        "date": "2018-01-19",
+        "opponent": "Taymuraz Guriev",
+        "event": "Northwest League of Combat Sambo - 2018 Welterweight Grand Prix Semifinals",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 11.533333333333333,
+        "event_id": "Northwest League of Combat Sambo - 2018 Welterweight Grand Prix Semifinals"
+      },
+      {
+        "date": "2018-02-23",
+        "opponent": "Kishvar Khudoyorov",
+        "event": "Northwest League of Combat Sambo - 2018 Welterweight Grand Prix Final",
+        "result": "W",
+        "method": "KO",
+        "minutes": 6.75,
+        "event_id": "Northwest League of Combat Sambo - 2018 Welterweight Grand Prix Final"
+      },
+      {
+        "date": "2021-08-14",
+        "opponent": "Rustam Amirmetov",
+        "event": "RCC - Intro 15",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 11.166666666666666,
+        "event_id": "RCC - Intro 15"
+      },
+      {
+        "date": "2022-12-27",
+        "opponent": "Bekten Zheenbekov",
+        "event": "Velikoross - Velikoross 2",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 2.95,
+        "event_id": "Velikoross - Velikoross 2"
+      },
+      {
+        "date": "2023-03-17",
+        "opponent": "Andrey Pulyaev",
+        "event": "North-West Power Alliance - Storm on the Neva",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 4.15,
+        "event_id": "North-West Power Alliance - Storm on the Neva"
+      },
+      {
+        "date": "2023-05-25",
+        "opponent": "Yakub Kediev",
+        "event": "ACA YE 35 - ACA Young Eagles 35",
+        "result": "W",
+        "method": "KO",
+        "minutes": 1.7,
+        "event_id": "ACA YE 35 - ACA Young Eagles 35"
+      },
+      {
+        "date": "2023-10-14",
+        "opponent": "Evgeny Belov",
+        "event": "North-West Power Alliance - Storm on the Neva: Judgment Day",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 2.283333333333333,
+        "event_id": "North-West Power Alliance - Storm on the Neva: Judgment Day"
+      },
+      {
+        "date": "2023-12-15",
+        "opponent": "Shamil Tsakuev",
+        "event": "ACA YE 43 - ACA Young Eagles 43",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 9.216666666666667,
+        "event_id": "ACA YE 43 - ACA Young Eagles 43"
+      },
+      {
+        "date": "2025-05-07",
+        "opponent": "Jonas Boeno",
+        "event": "North-West Power Alliance - World Peace",
+        "result": "W",
+        "method": "KO",
+        "minutes": 3.7,
+        "event_id": "North-West Power Alliance - World Peace"
+      },
+      {
+        "date": "2025-07-24",
+        "opponent": "Imam-Shapi Mukhtarov",
+        "event": "UAE Warriors 62",
+        "result": "W",
+        "method": "Decision",
+        "minutes": 15,
+        "event_id": "UAE Warriors 62"
+      },
+      {
+        "date": "2025-10-04",
+        "opponent": "Christiano Frohlich",
+        "event": "North-West Power Alliance - 10",
+        "result": "W",
+        "method": "KO",
+        "minutes": 6.783333333333333,
+        "event_id": "North-West Power Alliance - 10"
+      },
+      {
+        "date": "2025-11-15",
+        "opponent": "Abdurakhman Alimagomedov",
+        "event": "UAE Warriors 65",
+        "result": "L",
+        "method": "DQ",
+        "minutes": 4.85,
+        "event_id": "UAE Warriors 65"
+      },
+      {
+        "date": "2026-01-30",
+        "opponent": "Marcus Atila",
+        "event": "North-West Power Alliance - Defense of Leningrad",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 2.183333333333333,
+        "event_id": "North-West Power Alliance - Defense of Leningrad"
+      },
+      {
+        "date": "2026-05-06",
+        "opponent": "Valmir da Silva",
+        "event": "North-West Power Alliance - World Peace 2026",
+        "result": "W",
+        "method": "TKO",
+        "minutes": 10,
+        "event_id": "North-West Power Alliance - World Peace 2026"
+      },
+      {
+        "date": "2026-08-27",
+        "opponent": "Sergey Martynov",
+        "event": "Fight Nights 140",
+        "result": "W",
+        "method": "Decision",
+        "minutes": 15,
+        "event_id": "Fight Nights 140"
+      }
+    ]
+  }
+}
