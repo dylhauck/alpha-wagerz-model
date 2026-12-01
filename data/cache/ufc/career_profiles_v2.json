@@ -1,0 +1,1891 @@
+{
+  "f96856f9d69fd7e4": {
+    "name": "Robert Bryczek",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 18,
+        "losses": 8,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/robert-bryczek",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/robert-bryczek",
+        "reach_in": "https://www.ufc.com/athlete/robert-bryczek"
+      }
+    }
+  },
+  "859e0dafd04fe1ca": {
+    "name": "Anvarbek Daniyalbekov",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 14,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/anvarbek-daniyalbekov",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 71.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/anvarbek-daniyalbekov"
+      }
+    }
+  },
+  "285ae0b4a68221f4": {
+    "name": "JunYong Park",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 19,
+        "losses": 7,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/junyong-park",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.0,
+        "reach_in": 73.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/junyong-park",
+        "reach_in": "https://www.ufc.com/athlete/junyong-park"
+      }
+    }
+  },
+  "9384e71bca6c409d": {
+    "name": "Marco Tulio",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 14,
+        "losses": 3,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/marco-tulio",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 74.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/marco-tulio",
+        "reach_in": "https://www.ufc.com/athlete/marco-tulio"
+      }
+    }
+  },
+  "93f9c19ae41d2a97": {
+    "name": "Pavel Andrusca",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 9,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/pavel-andrusca",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 66.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/pavel-andrusca",
+        "reach_in": "https://www.ufc.com/athlete/pavel-andrusca"
+      }
+    }
+  },
+  "294aa73dbf37d281": {
+    "name": "Bruno Silva",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 15,
+        "losses": 9,
+        "draws": 2
+      },
+      "career_record_source": "https://www.ufc.com/athlete/bruno-silva",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 64.0,
+        "reach_in": 65.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/bruno-silva",
+        "reach_in": "https://www.ufc.com/athlete/bruno-silva"
+      }
+    }
+  },
+  "65adf3856c4d9256": {
+    "name": "Jafel Filho",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 17,
+        "losses": 5,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/jafel-filho",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 68.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/jafel-filho",
+        "reach_in": "https://www.ufc.com/athlete/jafel-filho"
+      }
+    }
+  },
+  "48e43b65f7838878": {
+    "name": "Modestino Rodrigues",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 8,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/modestino-rodrigues",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 77.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/modestino-rodrigues",
+        "reach_in": "https://www.ufc.com/athlete/modestino-rodrigues"
+      }
+    }
+  },
+  "849c5d9979df5357": {
+    "name": "Mateusz Rębecki",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 21,
+        "losses": 5,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/mateusz-rebecki",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 66.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/mateusz-rebecki",
+        "reach_in": "https://www.ufc.com/athlete/mateusz-rebecki"
+      }
+    }
+  },
+  "48a9a128784d53d1": {
+    "name": "Elves Brener",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 17,
+        "losses": 6,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/elves-brener",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.0,
+        "reach_in": 72.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/elves-brener",
+        "reach_in": "https://www.ufc.com/athlete/elves-brener"
+      }
+    }
+  },
+  "0e6bc8d1d6c0ad90": {
+    "name": "Abdul Hussein",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 16,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/abdul-hussein",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 65.0,
+        "reach_in": 67.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/abdul-hussein",
+        "reach_in": "https://www.ufc.com/athlete/abdul-hussein"
+      }
+    }
+  },
+  "ec3bd30378d63dd1": {
+    "name": "Hecher Sosa",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 15,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/hecher-sosa",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 70.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/hecher-sosa",
+        "reach_in": "https://www.ufc.com/athlete/hecher-sosa"
+      }
+    }
+  },
+  "02f484417a6fa69d": {
+    "name": "Uran Satybaldiev",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 9,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/uran-satybaldiev",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 76.0,
+        "reach_in": 79.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/uran-satybaldiev",
+        "reach_in": "https://www.ufc.com/athlete/uran-satybaldiev"
+      }
+    }
+  },
+  "057a241e4ba90c4d": {
+    "name": "Ivan Gnizditskiy",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 7,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ivan-gnizditskiy",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 73.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ivan-gnizditskiy"
+      }
+    }
+  },
+  "cd13728ae1151f46": {
+    "name": "Ion Cutelaba",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 20,
+        "losses": 12,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ion-cutelaba",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 73.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ion-cutelaba",
+        "reach_in": "https://www.ufc.com/athlete/ion-cutelaba"
+      }
+    }
+  },
+  "bc5a51159ec2fdf2": {
+    "name": "Magomed Tuchalov",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 7,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/magomed-tuchalov",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 77.0,
+        "reach_in": 78.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/magomed-tuchalov",
+        "reach_in": "https://www.ufc.com/athlete/magomed-tuchalov"
+      }
+    }
+  },
+  "24cb8f04de1310cb": {
+    "name": "Akbar Abdullaev",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 14,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/akbar-abdullaev",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 70.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/akbar-abdullaev",
+        "reach_in": "https://www.ufc.com/athlete/akbar-abdullaev"
+      }
+    }
+  },
+  "a69a7120cf26669d": {
+    "name": "Levan Chokheli",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 15,
+        "losses": 3,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/levan-chokheli",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 71.0,
+        "reach_in": 72.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/levan-chokheli",
+        "reach_in": "https://www.ufc.com/athlete/levan-chokheli"
+      }
+    }
+  },
+  "e803242fb2e41112": {
+    "name": "Islam Dulatov",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 12,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/islam-dulatov",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/islam-dulatov",
+        "reach_in": "https://www.ufc.com/athlete/islam-dulatov"
+      }
+    }
+  },
+  "f2f140ce7532e327": {
+    "name": "Gabriel Santos",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 12,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/gabriel-santos",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 70.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/gabriel-santos",
+        "reach_in": "https://www.ufc.com/athlete/gabriel-santos"
+      }
+    }
+  },
+  "b1de86d835638319": {
+    "name": "Luke Riley",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 14,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/luke-riley",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 69.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/luke-riley",
+        "reach_in": "https://www.ufc.com/athlete/luke-riley"
+      }
+    }
+  },
+  "f139d6836efd43dd": {
+    "name": "Yaroslav Amosov",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 30,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/yaroslav-amosov",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/yaroslav-amosov",
+        "reach_in": "https://www.ufc.com/athlete/yaroslav-amosov"
+      }
+    }
+  },
+  "442c9011034ae1fd": {
+    "name": "Ian Machado Garry",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 17,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ian-machado-garry",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 74.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ian-machado-garry",
+        "reach_in": "https://www.ufc.com/athlete/ian-machado-garry"
+      }
+    }
+  },
+  "1338e2c7480bdf9e": {
+    "name": "Israel Adesanya",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 24,
+        "losses": 6,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/israel-adesanya",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 76.0,
+        "reach_in": 80.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/israel-adesanya",
+        "reach_in": "https://www.ufc.com/athlete/israel-adesanya"
+      }
+    }
+  },
+  "06734ca9d88dec3a": {
+    "name": "Shara Magomedov",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 17,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/shara-magomedov",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 74.0,
+        "reach_in": 73.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/shara-magomedov",
+        "reach_in": "https://www.ufc.com/athlete/shara-magomedov"
+      }
+    }
+  },
+  "45f0cc9d18f35137": {
+    "name": "Chris Gutierrez",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 22,
+        "losses": 6,
+        "draws": 2
+      },
+      "career_record_source": "https://www.ufc.com/athlete/chris-gutierrez",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 67.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/chris-gutierrez",
+        "reach_in": "https://www.ufc.com/athlete/chris-gutierrez"
+      }
+    }
+  },
+  "8e6654e9f0461b8f": {
+    "name": "Cody Haddon",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 9,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/cody-haddon",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 69.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/cody-haddon",
+        "reach_in": "https://www.ufc.com/athlete/cody-haddon"
+      }
+    }
+  },
+  "06626b6287e1ae1e": {
+    "name": "Chris Padilla",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 18,
+        "losses": 6,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/chris-padilla",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 74.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/chris-padilla",
+        "reach_in": "https://www.ufc.com/athlete/chris-padilla"
+      }
+    }
+  },
+  "971246648e162f0d": {
+    "name": "Chase Hooper",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 17,
+        "losses": 5,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/chase-hooper",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 73.0,
+        "reach_in": 74.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/chase-hooper",
+        "reach_in": "https://www.ufc.com/athlete/chase-hooper"
+      }
+    }
+  },
+  "b4ebc1539a08054b": {
+    "name": "Roque Conceição",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 1,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/roque-conceicao",
+      "career_record_as_of": "2026-12-01",
+      "physical": {},
+      "physical_sources": {}
+    }
+  },
+  "bf60dd3256801649": {
+    "name": "Nilson Rojas",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 9,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/nilson-rojas",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 65.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/nilson-rojas"
+      }
+    }
+  },
+  "e3964ece586e0635": {
+    "name": "Jacqueline Cavalcanti",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 10,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/jacqueline-cavalcanti",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 68.0,
+        "reach_in": 70.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/jacqueline-cavalcanti",
+        "reach_in": "https://www.ufc.com/athlete/jacqueline-cavalcanti"
+      }
+    }
+  },
+  "ca80d72da81d7224": {
+    "name": "Michelle Montague",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 8,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/michelle-montague",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 68.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/michelle-montague",
+        "reach_in": "https://www.ufc.com/athlete/michelle-montague"
+      }
+    }
+  },
+  "c15fa95b9a12fde4": {
+    "name": "Junior Tafa",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 7,
+        "losses": 6,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/junior-tafa",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/junior-tafa",
+        "reach_in": "https://www.ufc.com/athlete/junior-tafa"
+      }
+    }
+  },
+  "15b1f83a90302adf": {
+    "name": "Quentin Pasley",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 1,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/quentin-pasley",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 76.0,
+        "reach_in": 78.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/quentin-pasley",
+        "reach_in": "https://www.ufc.com/athlete/quentin-pasley"
+      }
+    }
+  },
+  "60425d07ef4b91a7": {
+    "name": "Kyler Phillips",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 12,
+        "losses": 5,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/kyler-phillips",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 68.0,
+        "reach_in": 72.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/kyler-phillips",
+        "reach_in": "https://www.ufc.com/athlete/kyler-phillips"
+      }
+    }
+  },
+  "d776b5814f2400b4": {
+    "name": "Ethyn Ewing",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 10,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ethyn-ewing",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 66.5,
+        "reach_in": 69.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ethyn-ewing",
+        "reach_in": "https://www.ufc.com/athlete/ethyn-ewing"
+      }
+    }
+  },
+  "fdd22e895a70e4a8": {
+    "name": "Damian Pinas",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 11,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/damian-pinas",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 73.0,
+        "reach_in": 79.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/damian-pinas",
+        "reach_in": "https://www.ufc.com/athlete/damian-pinas"
+      }
+    }
+  },
+  "d1feea7a4bdcd503": {
+    "name": "Baisangur Susurkaev",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 12,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/baisangur-susurkaev",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 74.0,
+        "reach_in": 79.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/baisangur-susurkaev",
+        "reach_in": "https://www.ufc.com/athlete/baisangur-susurkaev"
+      }
+    }
+  },
+  "792be9a24df82ed6": {
+    "name": "Brandon Moreno",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 24,
+        "losses": 10,
+        "draws": 2
+      },
+      "career_record_source": "https://www.ufc.com/athlete/brandon-moreno",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 70.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/brandon-moreno",
+        "reach_in": "https://www.ufc.com/athlete/brandon-moreno"
+      }
+    }
+  },
+  "814e5233e2acf2ee": {
+    "name": "Charles Johnson",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 20,
+        "losses": 9,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/charles-johnson",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 70.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/charles-johnson",
+        "reach_in": "https://www.ufc.com/athlete/charles-johnson"
+      }
+    }
+  },
+  "f14cf73e51b29254": {
+    "name": "Sergei Pavlovich",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 21,
+        "losses": 3,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/sergei-pavlovich",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 84.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/sergei-pavlovich",
+        "reach_in": "https://www.ufc.com/athlete/sergei-pavlovich"
+      }
+    }
+  },
+  "e5549c82bfb5582d": {
+    "name": "Alex Pereira",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 13,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/alex-pereira",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 76.0,
+        "reach_in": 79.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/alex-pereira",
+        "reach_in": "https://www.ufc.com/athlete/alex-pereira"
+      }
+    }
+  },
+  "07225ba28ae309b6": {
+    "name": "Charles Oliveira",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 37,
+        "losses": 11,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/charles-oliveira",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.0,
+        "reach_in": 74.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/charles-oliveira",
+        "reach_in": "https://www.ufc.com/athlete/charles-oliveira"
+      }
+    }
+  },
+  "f166e93d04a8c274": {
+    "name": "Diego Lopes",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 28,
+        "losses": 8,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/diego-lopes",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 71.0,
+        "reach_in": 72.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/diego-lopes",
+        "reach_in": "https://www.ufc.com/athlete/diego-lopes"
+      }
+    }
+  },
+  "d7c3816669784109": {
+    "name": "Karolina Kowalkiewicz",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 16,
+        "losses": 10,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/karolina-kowalkiewicz",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 63.0,
+        "reach_in": 64.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/karolina-kowalkiewicz",
+        "reach_in": "https://www.ufc.com/athlete/karolina-kowalkiewicz"
+      }
+    }
+  },
+  "e94085e821bd81de": {
+    "name": "Sam Hughes",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 11,
+        "losses": 7,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/sam-hughes",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 65.0,
+        "reach_in": 64.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/sam-hughes",
+        "reach_in": "https://www.ufc.com/athlete/sam-hughes"
+      }
+    }
+  },
+  "1a97a3ef4c758fae": {
+    "name": "Gokhan Saricam",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 12,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/gokhan-saricam",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 75.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/gokhan-saricam",
+        "reach_in": "https://www.ufc.com/athlete/gokhan-saricam"
+      }
+    }
+  },
+  "e56cee1ad697db04": {
+    "name": "Steven Asplund",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 8,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/steven-asplund",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 77.0,
+        "reach_in": 78.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/steven-asplund",
+        "reach_in": "https://www.ufc.com/athlete/steven-asplund"
+      }
+    }
+  },
+  "148bb103cfbf123e": {
+    "name": "Toshiomi Kazama",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 11,
+        "losses": 5,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/toshiomi-kazama",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 69.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/toshiomi-kazama",
+        "reach_in": "https://www.ufc.com/athlete/toshiomi-kazama"
+      }
+    }
+  },
+  "a54b961a1f8be1d5": {
+    "name": "John Garza",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 6,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/john-garza",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 68.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/john-garza"
+      }
+    }
+  },
+  "04ff3a711504d6b3": {
+    "name": "Magomed Zaynukov",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 9,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/magomed-zaynukov",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.0,
+        "reach_in": 68.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/magomed-zaynukov",
+        "reach_in": "https://www.ufc.com/athlete/magomed-zaynukov"
+      }
+    }
+  },
+  "b4e8867d60ef0e69": {
+    "name": "Piero Guaylupo",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 1,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/piero-guaylupo",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 68.0,
+        "reach_in": 68.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/piero-guaylupo",
+        "reach_in": "https://www.ufc.com/athlete/piero-guaylupo"
+      }
+    }
+  },
+  "f53d4f21d1b5f2dc": {
+    "name": "Diego Ferreira",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 20,
+        "losses": 7,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/diego-ferreira",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 74.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/diego-ferreira",
+        "reach_in": "https://www.ufc.com/athlete/diego-ferreira"
+      }
+    }
+  },
+  "e2be0c1a9b886d92": {
+    "name": "MarQuel Mederos",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 12,
+        "losses": 1,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/marquel-mederos",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.0,
+        "reach_in": 69.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/marquel-mederos",
+        "reach_in": "https://www.ufc.com/athlete/marquel-mederos"
+      }
+    }
+  },
+  "5e9ca8dd7d783a75": {
+    "name": "Alden Coria",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 13,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/alden-coria",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 68.0,
+        "reach_in": 67.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/alden-coria",
+        "reach_in": "https://www.ufc.com/athlete/alden-coria"
+      }
+    }
+  },
+  "22e3458965d5d08a": {
+    "name": "Michael Aljarouj",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 13,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/michael-aljarouj",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 65.0,
+        "reach_in": 66.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/michael-aljarouj",
+        "reach_in": "https://www.ufc.com/athlete/michael-aljarouj"
+      }
+    }
+  },
+  "b12fb759e02378de": {
+    "name": "Gilbert Urbina",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 8,
+        "losses": 5,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/gilbert-urbina",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/gilbert-urbina",
+        "reach_in": "https://www.ufc.com/athlete/gilbert-urbina"
+      }
+    }
+  },
+  "8667caa0451d245b": {
+    "name": "Kennedy Nzechukwu",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 14,
+        "losses": 7,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/kennedy-nzechukwu",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 77.0,
+        "reach_in": 83.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/kennedy-nzechukwu",
+        "reach_in": "https://www.ufc.com/athlete/kennedy-nzechukwu"
+      }
+    }
+  },
+  "87e4a3a5080ee7ce": {
+    "name": "Elisha Ellison",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 5,
+        "losses": 3,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/elisha-ellison",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 78.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/elisha-ellison",
+        "reach_in": "https://www.ufc.com/athlete/elisha-ellison"
+      }
+    }
+  },
+  "a67f5afa8d6a1b80": {
+    "name": "Ryan Spann",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 24,
+        "losses": 12,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ryan-spann",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 77.0,
+        "reach_in": 79.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ryan-spann",
+        "reach_in": "https://www.ufc.com/athlete/ryan-spann"
+      }
+    }
+  },
+  "cdb7b38b1b357f26": {
+    "name": "Louie Sutherland",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 11,
+        "losses": 6,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/louie-sutherland",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 76.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/louie-sutherland",
+        "reach_in": "https://www.ufc.com/athlete/louie-sutherland"
+      }
+    }
+  },
+  "5442f1bc4b47eaf3": {
+    "name": "Chris Curtis",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 32,
+        "losses": 13,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/chris-curtis",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.0,
+        "reach_in": 75.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/chris-curtis",
+        "reach_in": "https://www.ufc.com/athlete/chris-curtis"
+      }
+    }
+  },
+  "b997be68943010fc": {
+    "name": "Geoff Neal",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 16,
+        "losses": 8,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/geoff-neal",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 71.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/geoff-neal",
+        "reach_in": "https://www.ufc.com/athlete/geoff-neal"
+      }
+    }
+  },
+  "c68c68efaa5ca6ef": {
+    "name": "Chidi Njokuani",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 26,
+        "losses": 12,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/chidi-njokuani",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 80.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/chidi-njokuani",
+        "reach_in": "https://www.ufc.com/athlete/chidi-njokuani"
+      }
+    }
+  },
+  "e4a47b07044ddd72": {
+    "name": "Ignacio Bahamondes",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 18,
+        "losses": 7,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ignacio-bahamondes",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 75.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ignacio-bahamondes",
+        "reach_in": "https://www.ufc.com/athlete/ignacio-bahamondes"
+      }
+    }
+  },
+  "5a229cbd9cdd28ca": {
+    "name": "Roberto Soldić",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 22,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/roberto-soldic",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.5,
+        "reach_in": 73.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/roberto-soldic",
+        "reach_in": "https://www.ufc.com/athlete/roberto-soldic"
+      }
+    }
+  },
+  "8a1f3b5c526cd6e6": {
+    "name": "Daniel Rodriguez",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 20,
+        "losses": 6,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/daniel-rodriguez",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 73.0,
+        "reach_in": 74.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/daniel-rodriguez",
+        "reach_in": "https://www.ufc.com/athlete/daniel-rodriguez"
+      }
+    }
+  },
+  "97cf1a2c7c5e7889": {
+    "name": "Steve Garcia",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 19,
+        "losses": 6,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/steve-garcia",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/steve-garcia",
+        "reach_in": "https://www.ufc.com/athlete/steve-garcia"
+      }
+    }
+  },
+  "cbf5e6f231b55443": {
+    "name": "Yair Rodriguez",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 21,
+        "losses": 5,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/yair-rodriguez",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 71.0,
+        "reach_in": 71.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/yair-rodriguez",
+        "reach_in": "https://www.ufc.com/athlete/yair-rodriguez"
+      }
+    }
+  },
+  "bd532e9a2b93870c": {
+    "name": "Melissa Mullins",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 7,
+        "losses": 3,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/melissa-mullins",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 68.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/melissa-mullins",
+        "reach_in": "https://www.ufc.com/athlete/melissa-mullins"
+      }
+    }
+  },
+  "b6a871a01c66438a": {
+    "name": "Smilla Sundell",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 1,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/smilla-sundell",
+      "career_record_as_of": "2026-12-01",
+      "physical": {},
+      "physical_sources": {}
+    }
+  },
+  "0859524157a19045": {
+    "name": "Ty Miller",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 8,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ty-miller",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 74.0,
+        "reach_in": 77.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ty-miller",
+        "reach_in": "https://www.ufc.com/athlete/ty-miller"
+      }
+    }
+  },
+  "f4abf9aeda861283": {
+    "name": "Christopher Alvidrez",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 1,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/christopher-alvidrez",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 74.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/christopher-alvidrez",
+        "reach_in": "https://www.ufc.com/athlete/christopher-alvidrez"
+      }
+    }
+  },
+  "40a7ec5d1ad6ffa8": {
+    "name": "Anna Melisano",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 6,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/anna-melisano",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 64.5,
+        "reach_in": 68.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/anna-melisano",
+        "reach_in": "https://www.ufc.com/athlete/anna-melisano"
+      }
+    }
+  },
+  "5847c1a960bb23af": {
+    "name": "Marina Spasić",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 7,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/marina-spasic",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 64.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/marina-spasic"
+      }
+    }
+  },
+  "e00a3dee329a51f7": {
+    "name": "Jamall Emmers",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 23,
+        "losses": 8,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/jamall-emmers",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.0,
+        "reach_in": 74.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/jamall-emmers",
+        "reach_in": "https://www.ufc.com/athlete/jamall-emmers"
+      }
+    }
+  },
+  "1c02b964466c10e4": {
+    "name": "Ramiro Jimenez",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 1,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ramiro-jimenez",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.5,
+        "reach_in": 73.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ramiro-jimenez",
+        "reach_in": "https://www.ufc.com/athlete/ramiro-jimenez"
+      }
+    }
+  },
+  "44f95ae20a6238e5": {
+    "name": "Roman Puga",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 1,
+        "losses": 0,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/roman-puga",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 67.5,
+        "reach_in": 71.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/roman-puga",
+        "reach_in": "https://www.ufc.com/athlete/roman-puga"
+      }
+    }
+  },
+  "c5ccd878231c5407": {
+    "name": "Ramon Taveras",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 10,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/ramon-taveras",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 68.0,
+        "reach_in": 70.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/ramon-taveras",
+        "reach_in": "https://www.ufc.com/athlete/ramon-taveras"
+      }
+    }
+  },
+  "7eaa5e31c2dd86aa": {
+    "name": "Nick Klein",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 6,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/nick-klein",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 73.0,
+        "reach_in": 77.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/nick-klein",
+        "reach_in": "https://www.ufc.com/athlete/nick-klein"
+      }
+    }
+  },
+  "2b6a37a97541a4fd": {
+    "name": "Trent Miller",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 1,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/trent-miller",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.5,
+        "reach_in": 72.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/trent-miller",
+        "reach_in": "https://www.ufc.com/athlete/trent-miller"
+      }
+    }
+  },
+  "70380ccdc81915b8": {
+    "name": "Yadier del Valle",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 11,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/yadier-del-valle",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 69.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/yadier-del-valle",
+        "reach_in": "https://www.ufc.com/athlete/yadier-del-valle"
+      }
+    }
+  },
+  "9508cc6184cb2450": {
+    "name": "Eric McConico",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 11,
+        "losses": 5,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/eric-mcconico",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 77.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/eric-mcconico",
+        "reach_in": "https://www.ufc.com/athlete/eric-mcconico"
+      }
+    }
+  },
+  "3bc3f60b21cddc6a": {
+    "name": "Azamat Bekoev",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 20,
+        "losses": 5,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/azamat-bekoev",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 72.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/azamat-bekoev",
+        "reach_in": "https://www.ufc.com/athlete/azamat-bekoev"
+      }
+    }
+  },
+  "84b3e7d38f2d2ec5": {
+    "name": "Neil Magny",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 32,
+        "losses": 15,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/neil-magny",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 80.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/neil-magny",
+        "reach_in": "https://www.ufc.com/athlete/neil-magny"
+      }
+    }
+  },
+  "70dd69b6a703257e": {
+    "name": "Daniil Donchenko",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 16,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/daniil-donchenko",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 71.0,
+        "reach_in": 71.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/daniil-donchenko",
+        "reach_in": "https://www.ufc.com/athlete/daniil-donchenko"
+      }
+    }
+  },
+  "b8bbdeff718dbb7d": {
+    "name": "Pat Sabatini",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 22,
+        "losses": 5,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/pat-sabatini",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 68.0,
+        "reach_in": 70.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/pat-sabatini",
+        "reach_in": "https://www.ufc.com/athlete/pat-sabatini"
+      }
+    }
+  },
+  "18d01f7f8338ae72": {
+    "name": "Vinicius Oliveira",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 24,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/vinicius-oliveira",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 69.0,
+        "reach_in": 70.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/vinicius-oliveira",
+        "reach_in": "https://www.ufc.com/athlete/vinicius-oliveira"
+      }
+    }
+  },
+  "45f7cb591c3ab00b": {
+    "name": "Sean Brady",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 19,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/sean-brady",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 70.0,
+        "reach_in": 72.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/sean-brady",
+        "reach_in": "https://www.ufc.com/athlete/sean-brady"
+      }
+    }
+  },
+  "01641ba5df0c69b0": {
+    "name": "Gabriel Bonfim",
+    "updated_at": "2026-12-01T19:57:36.216674+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 20,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/gabriel-bonfim",
+      "career_record_as_of": "2026-12-01",
+      "physical": {
+        "height_in": 73.0,
+        "reach_in": 72.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/gabriel-bonfim",
+        "reach_in": "https://www.ufc.com/athlete/gabriel-bonfim"
+      }
+    }
+  }
+}
