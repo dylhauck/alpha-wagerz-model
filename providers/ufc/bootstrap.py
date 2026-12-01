@@ -19,6 +19,21 @@ def download(name):
     r.raise_for_status()
     return list(csv.DictReader(io.StringIO(r.text)))
 
+DIVISION_LIMITS = {"strawweight":115,"flyweight":125,"bantamweight":135,"featherweight":145,
+                   "lightweight":155,"welterweight":170,"middleweight":185,"light heavyweight":205,"heavyweight":265}
+
+def division_limit(value):
+    match=re.search(r"\b(light heavyweight|strawweight|flyweight|bantamweight|featherweight|lightweight|welterweight|middleweight|heavyweight)\b",str(value or "").lower())
+    return DIVISION_LIMITS.get(match.group(0)) if match else None
+
+def unique_fighter_id(candidates, weights, division):
+    if len(candidates)==1:return next(iter(candidates))
+    # Same-name fighters are disambiguated only when the source's listed
+    # weight uniquely matches the bout's named division.
+    limit=division_limit(division)
+    matches=[fid for fid in candidates if limit is not None and weights.get(fid)==limit]
+    return matches[0] if len(matches)==1 else None
+
 def bulk_history():
     cache=CACHE/"bulk_history_v3.json"
     old=read(cache,{})
@@ -31,9 +46,13 @@ def bulk_history():
         with ThreadPoolExecutor(max_workers=4) as pool:
             events,results,stats,people=pool.map(download,["ufc_event_details.csv","ufc_fight_results.csv","ufc_fight_stats.csv","ufc_fighter_tott.csv"])
         names=defaultdict(set)
+        weights={}
         for row in people:
             if row.get("FIGHTER") and row.get("URL"):
-                names[row["FIGHTER"].strip().casefold()].add(identifier(row["URL"]))
+                fid=identifier(row["URL"])
+                names[row["FIGHTER"].strip().casefold()].add(fid)
+                weight=re.match(r"^\s*(\d+)\s*lbs",row.get("WEIGHT",""),re.I)
+                if weight:weights[fid]=int(weight[1])
         event_map={}
         for row in events:
             try:
@@ -52,9 +71,8 @@ def bulk_history():
             pair=re.split(r"\s+vs\.?\s+",row.get("BOUT","").strip(),flags=re.I)
             event_name=row.get("EVENT","").strip()
             if len(pair)!=2 or event_name not in event_map or not row.get("URL"):continue
-            ids=[names[n.strip().casefold()] for n in pair]
-            if any(len(v)!=1 for v in ids):continue
-            a,b=[next(iter(v)) for v in ids]
+            a,b=[unique_fighter_id(names[n.strip().casefold()],weights,row.get("WEIGHTCLASS")) for n in pair]
+            if not a or not b:continue
             if a==b:continue
             eid,day=event_map[event_name]
             fid=identifier(row["URL"])
