@@ -231,7 +231,25 @@ jobs:
             echo "No model repository changes."
           else
             git commit -m "Automated daily Alpha Wagerz update"
-            git push origin main
+            # Another run/developer may have advanced main since checkout.
+            # Rebase only the newly generated commit; never force-push.
+            for attempt in 1 2 3 4 5; do
+              git fetch origin main
+              git rebase origin/main || {
+                git rebase --abort || true
+                echo "::error::Model data conflicts with updated main; refusing to overwrite changes."
+                exit 1
+              }
+              if git push origin HEAD:main; then
+                echo "Model data published."
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "::error::Model push failed after 5 safe attempts."
+                exit 1
+              fi
+              sleep 2
+            done
           fi
 
       - name: Commit updated website data
@@ -246,7 +264,25 @@ jobs:
             echo "No website repository changes."
           else
             git commit -m "Automated daily Alpha Wagerz data update"
-            git push origin main
+            # Preserve website commits made after checkout (including UFC).
+            # Rebase data only, reject conflicts and never force-push.
+            for attempt in 1 2 3 4 5; do
+              git fetch origin main
+              git rebase origin/main || {
+                git rebase --abort || true
+                echo "::error::Website data conflicts with updated main; refusing to overwrite changes."
+                exit 1
+              }
+              if git push origin HEAD:main; then
+                echo "Website data published."
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "::error::Website push failed after 5 safe attempts."
+                exit 1
+              fi
+              sleep 2
+            done
           fi
 
       - name: Save updated Statcast master to R2
