@@ -13,8 +13,10 @@ import re
 import requests
 import numpy as np
 from scipy.special import expit
+from scipy.optimize import minimize_scalar
 from providers.ufc.collect import CACHE, read, write
 from providers.ufc.model import name_key, method_group, fit_win_cohort
+from providers.ufc.methods import METHODS, distribution, temper, base_rate
 from bs4 import BeautifulSoup
 
 BASE = "https://www.sherdog.com"
@@ -109,7 +111,9 @@ def career_summary(bouts):
 def consistent(profile, row, when):
     s=career_summary(before(profile,when))
     r=row.get("career_record")
-    return bool(s and (not r or all(s[k]==r[k] for k in ("wins","losses","draws"))))
+    source=row.get("career_record_source","")
+    return bool(s and (not r or all(s[k]==r[k] for k in ("wins","losses","draws"))
+        or ("espn.com" in source and all(s[k]>=r[k] for k in ("wins","losses","draws")))))
 
 def ufc_rating_index(history):
     ratings=defaultdict(lambda:1500.)
@@ -171,6 +175,7 @@ def rating_estimate(profile, when, points, names):
 def refresh(cards, history, lookup, training_limit=20):
     cache_path=CACHE/"professional_histories_v1.json"
     cached=read(cache_path,{})
+    seed=read(CACHE/"professional_verified_seed.json",{})
     now=datetime.now(timezone.utc)
     today=now.date().isoformat()
     scheduled={}
@@ -181,13 +186,17 @@ def refresh(cards, history, lookup, training_limit=20):
             for side in ("a","b"):scheduled[f["fighter_"+side+"_id"]]=f["fighter_"+side]
     for f in sorted(history,key=lambda b:b["date"],reverse=True):
         for side in ("a","b"):historical.setdefault(f["fighter_"+side+"_id"],f["fighter_"+side])
+    failures=read(CACHE/"professional_retry_v1.json",{})
     def fresh(fid,name,days):
         p=cached.get(fid,{})
         try:return name_key(p["name"])==name_key(name) and (now-datetime.fromisoformat(p["updated_at"])).days<days
         except (KeyError,TypeError,ValueError):return False
     pending=[(fid,n) for fid,n in scheduled.items() if not fresh(fid,n,2)]
     # Incremental historical sample: never block the daily update on a full crawl.
-    pending += [(fid,n) for fid,n in historical.items() if fid not in scheduled and not fresh(fid,n,180)][:training_limit]
+    def retry_due(fid):
+        try:return (now-datetime.fromisoformat(failures[fid])).days>=7
+        except (KeyError,TypeError,ValueError):return True
+    pending += [(fid,n) for fid,n in historical.items() if fid not in scheduled and not fresh(fid,n,180) and retry_due(fid)][:training_limit]
     def task(pair):
         fid,n=pair
         old=cached.get(fid,{})
@@ -196,9 +205,17 @@ def refresh(cards, history, lookup, training_limit=20):
     with ThreadPoolExecutor(max_workers=8) as pool:
         for (fid,n),p in zip(pending,pool.map(task,pending)):
             if p:
+                failures.pop(fid,None)
                 old=cached.get(fid,{})
                 if len(p["bouts"])>=len(old.get("bouts",[])):
                     cached[fid]={**p,"updated_at":now.isoformat()}
+            else:
+                failures[fid]=now.isoformat()
+    write(CACHE/"professional_retry_v1.json",failures)
+    for fid,n in scheduled.items():
+        p=seed.get(name_key(n))
+        if p and name_key(p.get("name",""))==name_key(n) and len(p["bouts"])>len(cached.get(fid,{}).get("bouts",[])):
+            cached[fid]=p
     write(cache_path,cached)
     points,names=ufc_rating_index(history)
     profiles={fid:p for fid,p in cached.items() if name_key(p.get("name",""))==name_key(scheduled.get(fid,historical.get(fid,"")))}
@@ -211,7 +228,7 @@ def refresh(cards, history, lookup, training_limit=20):
         row["career_stats"]=s
         row["career_history"]=bouts[-20:]
         row["career_history_source"]=p["source"]
-        if not row.get("career_record"):
+        if not row.get("career_record") or "espn.com" in row.get("career_record_source",""):
             row["career_record"]={k:s[k] for k in ("wins","losses","draws","no_contests")}
             row["career_record_source"]=p["source"]
         if not row.get("wins") and not row.get("losses") and not row.get("other"):
@@ -219,9 +236,15 @@ def refresh(cards, history, lookup, training_limit=20):
     # Require the actual historical target bout to be present on both profiles.
     # This prevents same-name mismatches and training on partial careers.
     samples=defaultdict(list);labels=defaultdict(list)
+    method_examples=[]
+    overall=Counter()
     for f in sorted(history,key=lambda x:(x["date"],x["id"])):
         a,b=f["fighter_a_id"],f["fighter_b_id"];when=f["date"];w=f.get("winner_id")
-        if w not in (a,b) or a not in profiles or b not in profiles:continue
+        if w not in (a,b):continue
+        method=method_group(f.get("method"))
+        prior=base_rate(overall)
+        if method in METHODS:overall[method]+=1
+        if a not in profiles or b not in profiles:continue
         pa,pb=profiles[a],profiles[b]
         if not all(any(x["date"]==when and name_key(x["opponent"])==name_key(other)
                        and x["result"]==result for x in p["bouts"])
@@ -232,18 +255,22 @@ def refresh(cards, history, lookup, training_limit=20):
         group="newcomer" if ra is None or rb is None else "experienced"
         x=np.r_[xa-xb,((ra or 1500)-(rb or 1500))/400]
         samples[group].append(x);labels[group].append(int(w==a))
+        if method in METHODS and sum(overall.values())>=100:
+            pw,pl=(pa,pb) if w==a else (pb,pa)
+            method_examples.append((career_method(pw,pl,when,prior),prior,METHODS.index(method)))
     models={};reports={}
     for group in ("newcomer","experienced"):
         model,status=fit_win_cohort(samples[group],labels[group])
         reports[group]=status
         if model is not None:models[group]=model
-    return (profiles,points,names,models),{"scheduled":len(scheduled),"complete_career_histories":sum(bool(lookup.get(i,{}).get("career_stats")) for i in scheduled),
+    t,method_status=fit_career_methods(method_examples)
+    return (profiles,points,names,models,t,base_rate(overall)),{"scheduled":len(scheduled),"complete_career_histories":sum(bool(lookup.get(i,{}).get("career_stats")) for i in scheduled),
         "missing_career_histories":[n for i,n in scheduled.items() if not lookup.get(i,{}).get("career_stats")],
-        "cached_profiles":len(profiles),"attempted_profiles":len(pending),"cohorts":reports}
+        "cached_profiles":len(profiles),"attempted_profiles":len(pending),"cohorts":reports,"method_model":method_status}
 
 def project_career(f, state, lookup):
     if not state:return
-    profiles,points,names,models=state
+    profiles,points,names,models,_,_=state
     a,b=f["fighter_a_id"],f["fighter_b_id"];when=f["date"]
     if not all(i in profiles and lookup.get(i,{}).get("career_stats") for i in (a,b)):return
     ra,rb=past_rating(a,when,points),past_rating(b,when,points)
@@ -256,3 +283,35 @@ def project_career(f, state, lookup):
     p=float(expit(np.r_[xa-xb,((ra or 1500)-(rb or 1500))/400]@model))
     f.update(win_probability_a=p,win_probability_b=1-p,win_model_cohort="career_"+group,
              win_model_status="Professional MMA career model (chronological holdout tested)")
+
+
+def career_method(winner,loser,when,prior):
+    w=Counter(method_group(b.get("method")) for b in before(winner,when) if b["result"]=="W")
+    l=Counter(method_group(b.get("method")) for b in before(loser,when) if b["result"]=="L")
+    return distribution(w,l,prior)
+
+def fit_career_methods(examples):
+    status={"samples":len(examples),"validated":False}
+    if len(examples)<150:return None,status
+    split=len(examples)//2
+    def loss(t,rows):
+        return float(np.mean([-math.log(max(1e-12,temper(p,t)[i])) for p,_,i in rows]))
+    fitted=minimize_scalar(lambda t:loss(t,examples[:split]),bounds=(.25,3),method="bounded")
+    test=loss(fitted.x,examples[split:])
+    base=float(np.mean([-math.log(max(1e-12,prior[i])) for _,prior,i in examples[split:]]))
+    status.update(test_samples=len(examples)-split,log_loss=test,baseline_log_loss=base,
+                  validated=bool(fitted.success and test<base))
+    return float(fitted.x) if status["validated"] else None,status
+
+def project_career_methods(f,state,lookup):
+    if not state or f.get("outcomes") or f.get("win_probability_a") is None:return
+    profiles,_,_,_,t,prior=state
+    a,b=f["fighter_a_id"],f["fighter_b_id"]
+    if t is None or not all(i in profiles and lookup.get(i,{}).get("career_stats") for i in (a,b)):return
+    out={}
+    for side,w,l in (("a",a,b),("b",b,a)):
+        p=temper(career_method(profiles[w],profiles[l],f["date"],prior),t)
+        for i,m in enumerate(METHODS):
+            out[f["fighter_"+side]+" by "+m]=float(p[i]*f["win_probability_"+side])
+    f["method_probabilities"]=out
+    f["method_model_status"]="Professional career method model (chronological holdout tested)"
