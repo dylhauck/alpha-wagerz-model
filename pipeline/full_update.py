@@ -321,7 +321,16 @@ def run_nba_update():
     timed("build_nba_player_matchups", build_nba_player_matchups)
 
     print("\n🏥 NBA Injuries", flush=True)
-    timed("build_nba_injuries", build_nba_injuries)
+    try:
+        timed("build_nba_injuries", build_nba_injuries)
+    except Exception as exc:
+        # An upstream injury-feed outage must not prevent projections and all
+        # sports from publishing. Never replace the verified injury JSON with
+        # an empty or inferred report; the injury builder writes only on success.
+        print(
+            f"⚠️ NBA injury provider unavailable; preserving last verified injury data: {exc}",
+            flush=True,
+        )
 
     print("\nNBA Betting Projections", flush=True)
     timed("build_nba_betting_projections", build_nba_betting_projections)
