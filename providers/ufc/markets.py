@@ -6,13 +6,15 @@ from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 from providers.nba.nba_live_markets import api_get, american, rows, market_name
 from providers.odds_bulk import fetch_many
+from providers.ufc.market_outcomes import parse_market
+from providers.ufc.outcomes import project_outcomes
 
 def norm(value):
     if isinstance(value,dict):
         value=value.get("name") or value.get("team") or ""
     return re.sub(r"[^a-z0-9]","",unicodedata.normalize("NFKD",str(value or "")).lower())
 
-def markets(cards):
+def markets(cards, outcome_state=None):
     load_dotenv()
     key=os.getenv("ODDS_API_IO_KEY")
     if not key:
@@ -41,11 +43,15 @@ def markets(cards):
                     if abs((stamp.date()-datetime.fromisoformat(card["date"]).date()).days)>1:continue
                 except (ValueError,TypeError):continue
                 if {home,away}==names and (e.get("id") or e.get("eventId")):
-                    matches.append((str(e.get("id") or e.get("eventId")),home,stamp))
+                    matches.append((str(e.get("id") or e.get("eventId")),home,stamp,e))
             if len(matches)==1:
-                eid,home,stamp=matches[0]
+                eid,home,stamp,event=matches[0]
                 targets[eid]=(f,home)
                 f["scheduled_time"]=stamp.isoformat()
+                rounds=event.get("scheduledRounds",event.get("scheduled_rounds"))
+                if str(rounds) in ("3","5"):
+                    f["scheduled_rounds"]=int(rounds)
+                project_outcomes(f,outcome_state)
     snapshots=fetch_many(targets,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books}),
         lambda ids:api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":books}),workers=3)
     output={}
@@ -68,8 +74,7 @@ def markets(cards):
                         for side,price in (("a",h if a_home else a),("b",a if a_home else h)):
                             quotes.append({"type":"moneyline","pick":fight["fighter_"+side]+" ML","odds":price,
                                 "probability":fight.get("win_probability_"+side),"bookmaker":book})
-                    elif kind in ("spread","handicap","total","totals","totalrounds","overunder","methodofvictory","winningmethod","fightdistance","goesthedistance","roundbetting"):
-                        # Retain source market without inventing selection or cover probability.
-                        quotes.append({"type":"unmodeled","market":label,"bookmaker":book,"raw":row})
+                    else:
+                        quotes.extend(parse_market(fight,kind,row,book,norm,a_home))
         output[fight["id"]]=quotes
     return output
