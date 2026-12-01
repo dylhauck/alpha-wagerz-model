@@ -46,3 +46,50 @@ def enrich(cards, events):
                 fight["status"]="cancelled" if "CANCEL" in status["name"] else "postponed"
                 fight["availability_report"]={"status":fight["status"],"reason":status.get("description") or status["name"],"source":"https://www.espn.com/mma/fightcenter/_/id/"+str(event.get("id"))+"/league/ufc"}
     return cards
+
+
+def fallback_cards(events,history):
+    """ESPN cards if UFCStats schedule fails, using only exact unique history IDs."""
+    from collections import defaultdict
+    from zoneinfo import ZoneInfo
+    names=defaultdict(set)
+    for f in history:
+        for side in ("a","b"):
+            names[key(f["fighter_"+side])].add(f["fighter_"+side+"_id"])
+    cards=[]
+    today=datetime.now(ZoneInfo("America/Chicago")).date()
+    for event in events:
+        name=event.get("name","")
+        if not name.startswith("UFC") or not event.get("id"):continue
+        if event.get("status",{}).get("type",{}).get("state")!="pre":continue
+        try:
+            start=datetime.fromisoformat(event["date"].replace("Z","+00:00"))
+            if start.tzinfo is None:continue
+            date=start.astimezone(ZoneInfo("America/Chicago")).date()
+        except (KeyError,ValueError,TypeError):continue
+        if date<today:continue
+        eid="espn-"+str(event["id"])
+        card={"id":eid,"name":name,"date":date.isoformat(),"source":URL,"fights":[]}
+        for bout in event.get("competitions",[]):
+            athletes=bout.get("competitors",[])
+            status=bout.get("status",{}).get("type",{})
+            if len(athletes)!=2 or status.get("name")!="STATUS_SCHEDULED" or not bout.get("id"):continue
+            pair=[]
+            for c in athletes:
+                athlete=c.get("athlete",{})
+                nm=athlete.get("fullName") or athlete.get("displayName")
+                if not nm or not c.get("id"):break
+                matches=names[key(nm)]
+                fid=next(iter(matches)) if len(matches)==1 else "espn-"+str(c["id"])
+                pair.append((nm,fid))
+            if len(pair)!=2 or pair[0][1]==pair[1][1]:continue
+            a,b=pair
+            f={"id":eid+"-"+"-".join(sorted((a[1],b[1]))),"event_id":eid,"date":date.isoformat(),"status":"scheduled",
+               "fighter_a":a[0],"fighter_a_id":a[1],"fighter_b":b[0],"fighter_b_id":b[1],
+               "weight_class":bout.get("type",{}).get("abbreviation"),"source":URL}
+            rounds=bout.get("format",{}).get("regulation",{}).get("periods")
+            if rounds in (3,5):f["scheduled_rounds"]=rounds;f["rounds_source"]=URL
+            if bout.get("timeValid") and bout.get("date"):f["scheduled_time"]=bout["date"]
+            card["fights"].append(f)
+        if card["fights"]:cards.append(card)
+    return sorted(cards,key=lambda x:x["date"])[:4]
