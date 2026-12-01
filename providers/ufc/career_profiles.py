@@ -75,7 +75,7 @@ def merge(target, incoming):
     for k,v in incoming.get("physical", {}).items():
         if v is not None and physical.get(k) is None:
             physical[k] = v
-            sources[k] = incoming.get("physical_source")
+            sources[k] = incoming.get("physical_sources", {}).get(k) or incoming.get("physical_source")
 
 def espn_bouts(event):
     if not event.get("id"):
@@ -115,7 +115,8 @@ def ufcstats_profile(fid, expected_name):
             if label.lower() == "reach": p["reach_in"] = reach(value)
             if label.lower() == "stance": p["stance"] = stance(value)
         return {"career_record":record(rec.get_text(" ",strip=True)) if rec else None,
-                "career_record_source":source, "physical":p, "physical_source":source}
+                "career_record_source":source, "physical":p, "physical_source":source,
+                "career_record_as_of":datetime.now(timezone.utc).date().isoformat()}
     except (requests.RequestException, ValueError) as exc:
         print("UFC fighter profile unavailable:", expected_name, type(exc).__name__, flush=True)
         return None
@@ -125,11 +126,12 @@ def official_profile_page(page, expected_name, source):
     if not any(name_key(h.get_text(" ", strip=True)) == name_key(expected_name)
                for h in page.select("h1")):
         return None
-    header = page.select_one(".c-hero__headline-suffix")
-    text = header.get_text(" ", strip=True) if header else page.get_text(" ", strip=True)
+    heading = next(h for h in page.select("h1") if name_key(h.get_text(" ", strip=True)) == name_key(expected_name))
+    hero = heading.find_parent(class_="c-hero") or heading.find_parent(class_="c-hero__content") or heading.parent
+    # Restrict the search to the fighter header, not the opponent cards.
+    header = hero.select_one(".c-hero__headline-suffix")
+    text = header.get_text(" ", strip=True) if header else hero.get_text(" ", strip=True)
     match = re.search(r"\b(\d+\s*-\s*\d+\s*-\s*\d+)\s*\(\s*W\s*-\s*L\s*-\s*D\s*\)", text, re.I)
-    if not match and header:
-        match = re.search(r"\b(\d+\s*-\s*\d+\s*-\s*\d+)\s*\(\s*W\s*-\s*L\s*-\s*D\s*\)", page.get_text(" ", strip=True), re.I)
     p = {}
     for label in page.select(".c-bio__field--label"):
         value = label.find_next_sibling()
@@ -221,7 +223,7 @@ def enrich_profiles(cards, events, lookup):
         fresh = False
         if name_key(previous.get("name",""))==name_key(name):
             try:
-                fresh = (now-datetime.fromisoformat(previous["updated_at"])).total_seconds()<86400
+                fresh = (now-datetime.fromisoformat(previous["updated_at"])).total_seconds()<86400 and bool(previous["profile"].get("career_record"))
                 if fresh:
                     merge(row,previous["profile"])
             except (ValueError,KeyError,TypeError):
@@ -251,7 +253,7 @@ def enrich_profiles(cards, events, lookup):
                     if not row.get("career_record"):
                         merge(row,old)
                     else:
-                        merge(row,{"physical":old.get("physical",{}),"physical_source":old.get("physical_source")})
+                        merge(row,{"physical":old.get("physical",{}),"physical_sources":old.get("physical_sources",{})})
     write(cache_path,cached)
     return {"scheduled_fighters":len(targets),
             "career_records":sum(bool(row.get("career_record")) for row,_ in targets.values()),
