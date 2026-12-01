@@ -9,7 +9,8 @@ from providers.ufc.schedule import enrich, attach_card_time
 from providers.ufc.availability import apply_reports
 from providers.ufc.model import bout_gender, career_gender, new_fighter, cohort, features, project
 from providers.ufc.methods import project_methods
-from providers.ufc.bootstrap import unique_fighter_id
+from providers.ufc.bootstrap import unique_fighter_id, parse_count
+from providers.ufc.career_profiles import record, espn_profile, merge, height, reach
 
 class UFCTests(unittest.TestCase):
     def setUp(self):
@@ -33,6 +34,24 @@ class UFCTests(unittest.TestCase):
             fight = {}
             attach_card_time(fight,bout)
             self.assertNotIn("session_start_time",fight)
+    def test_decimal_stat_counts(self):
+        for value,expected in (("0.0",0),("1.0",1),("3",3),("12 of 20",12)):
+            self.assertEqual(parse_count(value),expected)
+        for value in ("", "NaN", "--", "1.5", "-1"):
+            with self.assertRaises(ValueError):
+                parse_count(value)
+    def test_career_profile_does_not_overwrite_tracked_record(self):
+        p=espn_profile({"displayRecord":"14-1-0","athlete":{"fullName":"Synthetic Fighter",
+            "displayHeight":"5' 11\\\"","displayReach":"73\\\"","stance":{"text":"Orthodox"}}},"test")
+        row={"wins":None,"losses":None,"stats":{},"physical":{"height_in":None}}
+        merge(row,p)
+        self.assertEqual(row["career_record"],{"wins":14,"losses":1,"draws":0})
+        self.assertEqual(row["physical"]["height_in"],71)
+        self.assertEqual(row["physical"]["reach_in"],73)
+        self.assertEqual(row["physical"]["stance"],"Orthodox")
+        self.assertIsNone(row["wins"])
+        self.assertEqual(row["stats"],{})
+        self.assertIsNone(record("--"))
     def test_historical_gender(self):
         self.assertEqual(bout_gender("UFC Women's Flyweight Title Bout"), "women")
         self.assertEqual(bout_gender("Light Heavyweight Bout"), "men")
