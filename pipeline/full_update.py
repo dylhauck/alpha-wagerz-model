@@ -388,11 +388,11 @@ def run_full_update():
             completed = subprocess.run(
                 [sys.executable, "-u", "-m", "pipeline.full_update", "--sport", sport],
                 check=False,
-                timeout=180 if sport == "nhl" else None,
+                timeout=360 if sport == "nhl" else None,
             )
             code = completed.returncode
         except subprocess.TimeoutExpired:
-            print("⚠️ NHL exceeded its 180-second time budget; other sports continue.", flush=True)
+            print("⚠️ NHL exceeded its 360-second time budget; other sports continue.", flush=True)
             code = 0 if sport == "nhl" else 1
         print(
             f"⏱️ {sport.upper()} pipeline: "
