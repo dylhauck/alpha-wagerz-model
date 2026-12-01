@@ -39,6 +39,10 @@ def parse_market(fight,kind,row,book,norm,a_home):
             quote["model_status"]="Pooled scorecard baseline; not independently calibrated"
     elif kind in ("fightdistance","goesthedistance","fighttogothedistance"):
         p=probability(fight,lambda x:x["method"]=="Decision")
+        if p is None:
+            methods=fight.get("method_probabilities") or {}
+            keys=[fight["fighter_"+side]+" by Decision" for side in ("a","b")]
+            if all(k in methods for k in keys):p=sum(methods[k] for k in keys)
         label=norm(row.get("label") or row.get("name") or "")
         if label in ("yes","goesthedistanceyes","fighttogothedistanceyes"):
             add("distance","Goes the distance — Yes",row.get("odds",row.get("price")),p)
@@ -48,7 +52,7 @@ def parse_market(fight,kind,row,book,norm,a_home):
             add("distance","Goes the distance — Yes",row.get("yes"),p)
             add("distance","Goes the distance — No",row.get("no"),None if p is None else 1-p)
     elif kind in ("methodofvictory","winningmethod","methodofwin","roundbetting","winnermethod","winninground"):
-        label=str(row.get("name") or row.get("label") or row.get("selection") or "")
+        label=str(row.get("label") or row.get("name") or row.get("selection") or "")
         token=norm(label)
         price=row.get("price",row.get("odds"))
         for side in ("a","b"):
@@ -56,11 +60,12 @@ def parse_market(fight,kind,row,book,norm,a_home):
             name_token=norm(name)
             if not name_token or not token.startswith(name_token):continue
             suffix=token[len(name_token):]
-            method=next((m for m,aliases in (("KO/TKO",("ko","tko","kotko","knockout")),("Submission",("submission",)),("Decision",("decision",))) if suffix in aliases or suffix in tuple("by"+v for v in aliases)),None)
+            method=next((m for m,aliases in (("KO/TKO",("ko","tko","kotko","knockout","knockouttechnicalknockout")),("Submission",("submission",)),("Decision",("decision","points","decisionpoints","pointsdecision"))) if suffix in aliases or suffix in tuple("by"+v for v in aliases)),None)
             if method:
                 p=probability(fight,lambda x:x["side"]==side and x["method"]==method)
+                if p is None:p=(fight.get("method_probabilities") or {}).get(name+" by "+method)
                 add({"KO/TKO":"ko","Submission":"submission","Decision":"decision"}[method],name+" by "+method,price,p)
-            match=re.fullmatch(r"(?:towinin|winin|in|by)?round([1-5])",suffix)
+            match=re.fullmatch(r"(?:towinin|winsin|winin|in|by)?round([1-5])",suffix)
             if match:
                 rnd=int(match[1])
                 p=probability(fight,lambda x:x["side"]==side and x["round"]==rnd and x["method"]!="Decision")
