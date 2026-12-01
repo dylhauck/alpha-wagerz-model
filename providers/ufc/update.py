@@ -73,12 +73,21 @@ def run():
         print("UFC fighter profile coverage:", diagnostics["profile_coverage"], flush=True)
     except Exception as exc:
         print("UFC fighter profile enrichment unavailable:", type(exc).__name__, str(exc), flush=True)
+    from providers.ufc.professional import refresh, project_career, project_career_methods
+    career_state = None
+    try:
+        career_state, diagnostics["professional_mma"] = refresh(cards, history, lookup)
+        print("UFC professional MMA coverage:", diagnostics["professional_mma"], flush=True)
+    except Exception as exc:
+        print("UFC professional history unavailable:", type(exc).__name__, str(exc), flush=True)
     for event in cards:
         for fight in event["fights"]:
             if fight["status"] == "scheduled":
                 project(fight, fighters, weights)
+                project_career(fight, career_state, lookup)
                 project_methods(fight, method_state)
                 project_outcomes(fight, outcome_state)
+                project_career_methods(fight, career_state, lookup)
             fight["comparison"] = [lookup.get(fight["fighter_"+side+"_id"]) for side in ("a","b")]
     from providers.ufc.availability import verified_reports, apply_reports
     reports = verified_reports(cards)
@@ -89,6 +98,9 @@ def run():
     except Exception as exc:
         print("UFC live odds unavailable:", type(exc).__name__, flush=True)
         quotes = {}
+    # Include current debutants in the fighter directory while retaining the
+    # established UFC-only rankings contract.
+    directory_rows = rows + [p for p in lookup.values() if not p.get("last_fight") and p.get("career_record")]
     now = datetime.now(timezone.utc).isoformat()
     for event in cards:
         for fight in event["fights"]:
@@ -108,7 +120,7 @@ def run():
     write(ROOT / "events.json", payload)
     # Validate before publishing any of the new slate files.
     publish_verified_feed(ROOT / "events.json", WEB)
-    write(WEB / "fighters.json", {"updated_at":now,"fighters":rows})
+    write(WEB / "fighters.json", {"updated_at":now,"fighters":directory_rows})
     write(WEB / "rankings.json", {"updated_at":now,"rankings":[p for p in rows if p["wins"]+p["losses"]>=3],
           "source":"Alpha Elo ratings; not official UFC rankings"})
     try:
