@@ -24,7 +24,7 @@ def markets(cards, outcome_state=None):
     # Configurable provider league slug; never use odds for a different promotion.
     payload=api_get("events",{"apiKey":key,"sport":"mma","league":os.getenv("UFC_ODDS_LEAGUE","ufc"),
         "status":"pending","from":now.isoformat(),"to":(now+timedelta(days=90)).isoformat()})
-    events=payload.get("events",[]) if isinstance(payload,dict) else payload
+    events=payload.get("events",payload.get("data",[])) if isinstance(payload,dict) else payload
     if not isinstance(events,list):
         raise ValueError("Invalid UFC market event list")
     targets={}
@@ -50,8 +50,9 @@ def markets(cards, outcome_state=None):
                 targets[eid]=(f,home)
                 f["scheduled_time"]=stamp.isoformat()
                 rounds=event.get("scheduledRounds",event.get("scheduled_rounds"))
-                if str(rounds) in ("3","5"):
+                if str(rounds) in ("3","5") and f.get("scheduled_rounds") not in (3,5):
                     f["scheduled_rounds"]=int(rounds)
+                    f["rounds_source"]="Odds-API.io event"
                 project_outcomes(f,outcome_state)
     snapshots=fetch_many(targets,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books}),
         lambda ids:api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":books}),workers=3)
@@ -59,6 +60,8 @@ def markets(cards, outcome_state=None):
     for eid,(fight,home) in targets.items():
         raw=snapshots.get(eid,{})
         entries=raw.get("bookmakers",{})
+        if isinstance(entries,list):
+            entries={str(b.get("name") or b.get("title")):b.get("markets",[]) for b in entries if isinstance(b,dict)}
         if not isinstance(entries,dict):continue
         quotes=[]
         a_home=norm(fight["fighter_a"])==home
