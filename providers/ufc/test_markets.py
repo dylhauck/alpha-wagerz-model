@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 from datetime import datetime, timezone
 from collections import Counter, defaultdict
-from providers.ufc.markets import discover_events, selected_books, norm
+from providers.ufc.markets import discover_events, selected_books, norm, match_event
 from providers.ufc.market_outcomes import parse_market
 from providers.ufc.outcomes import CLASSES, project_outcomes
 
@@ -24,6 +24,23 @@ class UFCMarketTests(unittest.TestCase):
     def test_use_existing_bookmaker_selection(self,get):
         get.return_value={"bookmakers":[{"name":"Bet365"},"FanDuel"]}
         self.assertEqual(selected_books("test"),"Bet365,FanDuel")
+
+    def test_reversed_names_preserve_home_away_and_date(self):
+        fight={"fighter_a":"Robert Bryczek","fighter_b":"Anvarbek Daniyalbekov"}
+        card={"date":"2026-12-05"}
+        events=[
+            {"id":1,"home":"Daniyalbekov, Anvarbek","away":{"fullName":"Bryczek Robert"},"date":"2026-12-05T15:00:00Z"},
+            {"id":2,"home":"Robert Bryczek","away":"Anvarbek Daniyalbekov","date":"2026-12-12T15:00:00Z"},
+            {"id":3,"home":"Robert Bryczek","away":"Another Daniyalbekov","date":"2026-12-05T15:00:00Z"}]
+        eid,a_home,_,_=match_event(fight,card,events)
+        self.assertEqual(eid,"1")
+        self.assertFalse(a_home)
+        self.assertIsNone(match_event(fight,card,events+[dict(events[0],id=4)]))
+
+    def test_alias_and_accent_matching(self):
+        f={"fighter_a":"Israel Adesanya","fighter_b":"Shara Magomedov"}
+        e={"id":5,"home":"Israel Adesanya","away":"Magomedov, Sharabutdin","date":"2026-12-05T18:00:00Z"}
+        self.assertEqual(match_event(f,{"date":"2026-12-05"},[e])[:2],("5",True))
 
     def test_method_quote_without_round_distribution(self):
         fight={"fighter_a":"A Fighter","fighter_b":"B Fighter",
