@@ -19,7 +19,24 @@ def run():
         for fight in event["fights"]:
             project(fight, fighters, weights)
             fight["comparison"] = [lookup.get(fight["fighter_"+side+"_id"]) for side in ("a","b")]
+    from providers.ufc.markets import markets
+    try:
+        quotes = markets(cards)
+    except Exception as exc:
+        print("UFC live odds unavailable:", type(exc).__name__, flush=True)
+        quotes = {}
     now = datetime.now(timezone.utc).isoformat()
+    for event in cards:
+        for fight in event["fights"]:
+            fight["markets"] = quotes.get(fight["id"], [])
+    for index, directory in ((0, WEB), (1, WEB / "next")):
+        slate = cards[index]["fights"] if len(cards) > index else []
+        games = [{"game_id": f["id"], "away_team": f["fighter_a"], "home_team": f["fighter_b"],
+                  "date": f["date"], "status": f["status"]} for f in slate]
+        market_rows = [{"game_id": f["id"], "away_team": f["fighter_a"], "home_team": f["fighter_b"],
+                        "quotes": f["markets"]} for f in slate]
+        write(directory / "game_projections.json", {"updated_at":now,"games":games})
+        write(directory / "market.json", {"updated_at":now,"games":market_rows})
     payload = {"updated_at":now,"events":cards,"model":diagnostics}
     write(ROOT / "events.json", payload)
     # Validate before publishing any of the new slate files.
