@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from providers.ufc.collect import CACHE, ROOT, WEB, collect_history, collect_upcoming, reconcile, read, write
-from providers.ufc.model import fit, fighter_rows, project
+from providers.ufc.model import fit, fighter_rows, project, resolve_profiles
 from providers.ufc.feed import publish_verified_feed
 
 
@@ -43,17 +43,27 @@ def run():
     print(f"UFC schedule published: {len(cards)} cards, first {cards[0]['date']}",flush=True)
     from providers.ufc.attributes import physical, official_rankings
     from providers.ufc.outcomes import fit_outcomes, project_outcomes
-    fighters, weights, diagnostics = fit(history, physical())
+    attributes = physical()
+    fighters, weights, diagnostics = fit(history, attributes)
+    from providers.ufc.methods import fit_methods, project_methods
+    method_state, method_status = fit_methods(history)
+    diagnostics["method_model"] = method_status
+    resolve_profiles(cards, fighters, attributes)
     outcome_state, outcome_status = fit_outcomes(history)
     diagnostics["finish_model"] = outcome_status
     diagnostics.update(history_events=collected, source_events=total)
     changes = reconcile(previous, cards)
-    rows = fighter_rows(fighters)
-    lookup = {p["id"]:p for p in rows}
+    all_rows = fighter_rows(fighters)
+    rows = [p for p in all_rows if p["last_fight"] is not None]
+    lookup = {p["id"]:p for p in all_rows}
+    for p in all_rows:
+        if p["last_fight"] is None:
+            p.update(wins=None, losses=None, other=None, rating=None)
     for event in cards:
         for fight in event["fights"]:
             if fight["status"] == "scheduled":
                 project(fight, fighters, weights)
+                project_methods(fight, method_state)
                 project_outcomes(fight, outcome_state)
             fight["comparison"] = [lookup.get(fight["fighter_"+side+"_id"]) for side in ("a","b")]
     from providers.ufc.availability import verified_reports, apply_reports
@@ -77,6 +87,9 @@ def run():
                         "quotes": f["markets"]} for f in slate]
         write(directory / "game_projections.json", {"updated_at":now,"games":games})
         write(directory / "market.json", {"updated_at":now,"games":market_rows})
+    diagnostics["slates"] = [{"event": e["name"], "scheduled": sum(f["status"] == "scheduled" for f in e["fights"]),
+        "win_projections": sum(f.get("win_probability_a") is not None for f in e["fights"]),
+        "method_projections": sum(bool(f.get("method_probabilities")) for f in e["fights"])} for e in cards]
     payload = {"updated_at":now,"events":cards,"model":diagnostics}
     write(ROOT / "events.json", payload)
     # Validate before publishing any of the new slate files.
