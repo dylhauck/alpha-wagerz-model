@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 from datetime import datetime, timezone
 from collections import Counter, defaultdict
-from providers.ufc.markets import discover_events, selected_books, norm, match_event
+from providers.ufc.markets import discover_events, selected_books, norm, match_event, recover_events
 from providers.ufc.market_outcomes import parse_market
 from providers.ufc.outcomes import CLASSES, project_outcomes
 
@@ -41,6 +41,28 @@ class UFCMarketTests(unittest.TestCase):
         f={"fighter_a":"Israel Adesanya","fighter_b":"Shara Magomedov"}
         e={"id":5,"home":"Israel Adesanya","away":"Magomedov, Sharabutdin","date":"2026-12-05T18:00:00Z"}
         self.assertEqual(match_event(f,{"date":"2026-12-05"},[e])[:2],("5",True))
+
+    @patch("providers.ufc.markets.api_get")
+    def test_targeted_recovery_matches_both_fighters(self,get):
+        fight={"fighter_a":"Robert Bryczek","fighter_b":"Anvarbek Daniyalbekov","status":"scheduled"}
+        card={"date":"2026-12-05","fights":[fight]}
+        event={"id":123,"home":"Daniyalbekov, Anvarbek","away":"Bryczek, Robert",
+               "date":"2026-12-05T15:00:00Z","league":{"name":"UFC","slug":"ufc"}}
+        get.side_effect=lambda endpoint,params: [event] if endpoint=="events/search" else []
+        events=recover_events("test",[card],[],"FanDuel",datetime(2026,12,1,tzinfo=timezone.utc))
+        self.assertEqual(match_event(fight,card,events)[:2],("123",False))
+
+    def test_provider_labels_and_unmodeled_spread(self):
+        fight={"fighter_a":"Robert Bryczek","fighter_b":"Anvarbek Daniyalbekov",
+               "method_probabilities":{"Anvarbek Daniyalbekov by KO/TKO":.25}}
+        q=parse_market(fight,"methodofvictory",
+            {"label":"Daniyalbekov, Anvarbek wins by KO/TKO","odds":"3.5"},
+            "FanDuel",norm,False,{"a":"Bryczek, Robert","b":"Daniyalbekov, Anvarbek"})
+        self.assertEqual(q[0]["pick"],"Anvarbek Daniyalbekov by KO/TKO")
+        self.assertEqual(q[0]["probability"],.25)
+        q=parse_market(fight,"spread",{"hdp":-3.5,"home":"1.90","away":"1.90"},"FanDuel",norm,False)
+        self.assertEqual(len(q),2)
+        self.assertTrue(all(x["probability"] is None for x in q))
 
     def test_method_quote_without_round_distribution(self):
         fight={"fighter_a":"A Fighter","fighter_b":"B Fighter",
