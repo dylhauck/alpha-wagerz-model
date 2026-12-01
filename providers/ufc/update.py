@@ -9,7 +9,11 @@ from providers.ufc.feed import publish_verified_feed
 def run():
     history, collected, total = collect_history()
     cards = collect_upcoming()
-    fighters, weights, diagnostics = fit(history)
+    from providers.ufc.attributes import physical, official_rankings
+    from providers.ufc.outcomes import fit_outcomes, project_outcomes
+    fighters, weights, diagnostics = fit(history, physical())
+    outcome_state, outcome_status = fit_outcomes(history)
+    diagnostics["finish_model"] = outcome_status
     diagnostics.update(history_events=collected, source_events=total)
     previous = read(WEB / "events.json", {}).get("events", [])
     changes = reconcile(previous, cards)
@@ -18,10 +22,11 @@ def run():
     for event in cards:
         for fight in event["fights"]:
             project(fight, fighters, weights)
+            project_outcomes(fight, outcome_state)
             fight["comparison"] = [lookup.get(fight["fighter_"+side+"_id"]) for side in ("a","b")]
     from providers.ufc.markets import markets
     try:
-        quotes = markets(cards)
+        quotes = markets(cards, outcome_state)
     except Exception as exc:
         print("UFC live odds unavailable:", type(exc).__name__, flush=True)
         quotes = {}
@@ -44,6 +49,10 @@ def run():
     write(WEB / "fighters.json", {"updated_at":now,"fighters":rows})
     write(WEB / "rankings.json", {"updated_at":now,"rankings":[p for p in rows if p["wins"]+p["losses"]>=3],
           "source":"Alpha Elo ratings; not official UFC rankings"})
+    try:
+        write(WEB / "official_rankings.json", official_rankings())
+    except Exception as exc:
+        print("Official UFC rankings unavailable:", type(exc).__name__, flush=True)
     write(WEB / "changes.json", {"updated_at":now,"changes":changes})
     write(WEB / "model_status.json", diagnostics)
     print("UFC updated:",collected,"of",total,"historical events;",len(cards),"upcoming events;",diagnostics,flush=True)
