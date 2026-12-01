@@ -10,7 +10,8 @@ from providers.ufc.availability import apply_reports
 from providers.ufc.model import bout_gender, career_gender, new_fighter, cohort, features, project
 from providers.ufc.methods import project_methods
 from providers.ufc.bootstrap import unique_fighter_id, parse_count
-from providers.ufc.career_profiles import record, espn_profile, merge, height, reach
+from providers.ufc.career_profiles import record, espn_profile, merge, height, reach, official_profile_page, OFFICIAL
+from bs4 import BeautifulSoup
 
 class UFCTests(unittest.TestCase):
     def setUp(self):
@@ -52,6 +53,26 @@ class UFCTests(unittest.TestCase):
         self.assertIsNone(row["wins"])
         self.assertEqual(row["stats"],{})
         self.assertIsNone(record("--"))
+    def test_official_career_profile_priority_and_identity(self):
+        page = BeautifulSoup("""<div class="c-hero"><h1>Synthetic Fighter</h1>
+            <div class="c-hero__headline-suffix">14-1-0 (W-L-D)</div></div>
+            <div><div class="c-bio__field--label">Height</div><div>71.00</div></div>
+            <div><div class="c-bio__field--label">Reach</div><div>73.00</div></div>
+            <div><div class="c-bio__field--label">Stance</div><div>Orthodox</div></div>
+            <section>Opponent 5-2-0 (W-L-D)</section>""","html.parser")
+        source = OFFICIAL+"synthetic-fighter"
+        profile = official_profile_page(page,"Synthetic Fighter",source)
+        self.assertIsNone(official_profile_page(page,"Another Fighter",source))
+        row = {"wins":0,"losses":0,"stats":{},"physical":{}}
+        merge(row,espn_profile({"displayRecord":"8-0-0","athlete":{"fullName":"Synthetic Fighter"}},"espn"))
+        merge(row,profile)
+        merge(row,espn_profile({"displayRecord":"8-0-0","athlete":{"fullName":"Synthetic Fighter"}},"espn"))
+        self.assertEqual(row["career_record"],{"wins":14,"losses":1,"draws":0})
+        self.assertEqual(row["physical"]["height_in"],71)
+        self.assertEqual(row["physical"]["reach_in"],73)
+        self.assertEqual(row["physical_sources"]["height_in"],source)
+        self.assertEqual(row["wins"],0)
+        self.assertEqual(row["stats"],{})
     def test_historical_gender(self):
         self.assertEqual(bout_gender("UFC Women's Flyweight Title Bout"), "women")
         self.assertEqual(bout_gender("Light Heavyweight Bout"), "men")
