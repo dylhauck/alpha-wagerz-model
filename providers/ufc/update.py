@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from providers.ufc.collect import CACHE, ROOT, WEB, collect_history, collect_upcoming, reconcile, read, write, repair_comparison_history
-from providers.ufc.model import fit, fighter_rows, project, resolve_profiles
+from providers.ufc.model import fit, fighter_rows, project, resolve_profiles, bout_gender
 from providers.ufc.feed import publish_verified_feed
 
 
@@ -73,6 +73,14 @@ def run():
         print("UFC fighter profile coverage:", diagnostics["profile_coverage"], flush=True)
     except Exception as exc:
         print("UFC fighter profile enrichment unavailable:", type(exc).__name__, str(exc), flush=True)
+    # New ESPN identities need the same division metadata as UFCStats identities.
+    for event in cards:
+        for fight in event["fights"]:
+            for side in ("a","b"):
+                row=lookup.get(fight["fighter_"+side+"_id"])
+                if row is not None and not row.get("last_fight"):
+                    row["weight_class"]=row.get("weight_class") or fight.get("weight_class")
+                    row["gender"]=bout_gender(row["weight_class"])
     from providers.ufc.professional import refresh, project_career, project_career_methods
     career_state = None
     try:
