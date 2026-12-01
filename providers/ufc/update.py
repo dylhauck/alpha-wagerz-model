@@ -1,7 +1,7 @@
 """Daily UFC feed generation. No previous prices are reused as live quotes."""
 from datetime import datetime, timezone
 from pathlib import Path
-from providers.ufc.collect import CACHE, ROOT, WEB, collect_history, collect_upcoming, reconcile, read, write
+from providers.ufc.collect import CACHE, ROOT, WEB, collect_history, collect_upcoming, reconcile, read, write, repair_comparison_history
 from providers.ufc.model import fit, fighter_rows, project, resolve_profiles
 from providers.ufc.feed import publish_verified_feed
 
@@ -44,7 +44,14 @@ def run():
     from providers.ufc.attributes import physical, official_rankings
     from providers.ufc.outcomes import fit_outcomes, project_outcomes
     attributes = physical()
+    repair_status = {}
+    try:
+        repair_status = repair_comparison_history(history, cards)
+        print('UFC historical comparison repair:', repair_status, flush=True)
+    except Exception as exc:
+        print('UFC comparison backfill unavailable:', type(exc).__name__, str(exc), flush=True)
     fighters, weights, diagnostics = fit(history, attributes)
+    diagnostics['comparison_history_repair'] = repair_status
     from providers.ufc.methods import fit_methods, project_methods
     method_state, method_status = fit_methods(history)
     diagnostics["method_model"] = method_status
@@ -58,7 +65,7 @@ def run():
     lookup = {p["id"]:p for p in all_rows}
     for p in all_rows:
         if p["last_fight"] is None:
-            p.update(wins=None, losses=None, other=None, rating=None, initial_rating=1500.0)
+            p.update(wins=0, losses=0, other=0, rating=None, initial_rating=1500.0)
     # Enrich the public comparison rows without altering the training histories.
     from providers.ufc.career_profiles import enrich_profiles
     try:
