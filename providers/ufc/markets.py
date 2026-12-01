@@ -30,6 +30,7 @@ def markets(cards, outcome_state=None):
     targets={}
     for card in cards:
         for f in card["fights"]:
+            if f.get("status") != "scheduled":continue
             names={norm(f["fighter_a"]),norm(f["fighter_b"])}
             matches=[]
             for e in events:
