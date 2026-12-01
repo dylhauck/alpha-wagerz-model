@@ -22,7 +22,8 @@ from bs4 import BeautifulSoup
 
 BASE = "https://www.sherdog.com"
 # Publicly confirmed identity links; the generic Fight Finder resolves others.
-KNOWN = {"anvarbekdaniyalbekov": BASE+"/fighter/Anvarbek-Daniyalbekov-274397"}
+KNOWN = {"anvarbekdaniyalbekov": BASE+"/fighter/Anvarbek-Daniyalbekov-274397",
+         "robertbryczek": BASE+"/fighter/Robert-Bryczek-85060"}
 FIELDS = ("strikes", "takedowns", "knockdowns", "submission_attempts")
 
 def get_page(url, params=None):
@@ -41,7 +42,7 @@ def parse_history(page, name, source):
         return None
     section = next((m for m in page.select(".fight_history") if any(
         "fight history - pro" == re.sub(r"\s+"," ",h.get_text(" ",strip=True).lower())
-        for h in m.select("h2,h3"))),None)
+        for h in m.select("h2,h3,.slanted_title"))),None)
     if section is None:return None
     bouts = []
     for tr in section.select("tr"):
@@ -50,7 +51,8 @@ def parse_history(page, name, source):
         opponent = td[1].select_one("a[href*='/fighter/']")
         event = td[2].select_one("a[href*='/events/']")
         stamp = td[2].select_one(".sub_line")
-        outcome = td[0].get_text(" ",strip=True).lower()
+        result_tag = td[0].select_one(".final_result") or td[0]
+        outcome = result_tag.get_text(" ",strip=True).lower()
         result = {"win":"W","loss":"L","draw":"D","nc":"NC","no contest":"NC"}.get(outcome)
         if not opponent or not event or not stamp or not result:continue
         try:
@@ -157,7 +159,7 @@ def career_summary(bouts):
 def consistent(profile, row, when):
     s=career_summary(before(profile,when))
     r=row.get("career_record")
-    source=row.get("career_record_source","")
+    source=row.get("career_record_source") or ""
     return bool(s and (not r or all(s[k]==r[k] for k in ("wins","losses","draws"))
         or ("espn.com" in source and all(s[k]>=r[k] for k in ("wins","losses","draws")))))
 
@@ -280,6 +282,7 @@ def refresh(cards, history, lookup, training_limit=20):
             row["career_record_source"]=p["source"]
         if not row.get("wins") and not row.get("losses") and not row.get("other"):
             row["career_rating"]=rating_estimate(p,today,points,names)
+            row.pop("initial_rating",None)
     # Require the actual historical target bout to be present on both profiles.
     # This prevents same-name mismatches and training on partial careers.
     samples=defaultdict(list);labels=defaultdict(list)
