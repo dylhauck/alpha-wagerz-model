@@ -61,8 +61,8 @@ def fit_outcomes(history):
             base={k:v/prior.total() for k,v in prior.items()}
             records.append((raw(win[w],loss[loser],defaultdict(float,base),n),CLASSES.index(c),raw(Counter(),Counter(),defaultdict(float,base),n)))
         win[w][c]+=1;loss[loser][c]+=1;prior[c]+=1
-        margin=f.get("decision_margin_abs")
-        if c[0]=="Decision" and n and isinstance(margin,int) and 0<=margin<=3*n*10:
+        margin=f.get("decision_margin")
+        if c[0]=="Decision" and n and isinstance(margin,int) and abs(margin)<=3*n*10:
             margins[n][margin]+=1
     status={"samples":len(records),"validated":False}
     if len(records)<100 or not prior:return None,status
