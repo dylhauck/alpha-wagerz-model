@@ -41,7 +41,9 @@ def tokens(name):
 
 # Explicitly known public alternate name, not fuzzy surname matching.
 ALIASES={"sharamagomedov":"sharabutdinmagomedov",
-         "sharaputdinmagomedov":"sharabutdinmagomedov"}
+         "sharaputdinmagomedov":"sharabutdinmagomedov",
+         "mehemmedeliosmanli":"mahammadaliosmanli",
+         "roqueconceicaomoreirajunior":"roqueconceicao"}
 
 def name_forms(name):
     t=tokens(name)
@@ -224,12 +226,39 @@ def markets(cards, outcome_state=None, diagnostics=None):
     print(f"UFC odds matches: {len(targets)} of {sum(f.get('status')=='scheduled' for c in cards for f in c['fights'])} scheduled fights",flush=True)
     snapshots=fetch_many(targets,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books}),
         lambda ids:api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":books}),workers=3)
+    # Probe a matched event individually if a bulk response contains no
+    # bookmaker data. Do not count an empty odds response as a quote.
+    def has_bookmakers(payload):
+        return isinstance(payload,dict) and bool(payload.get("bookmakers"))
+    if targets and not any(has_bookmakers(x) for x in snapshots.values()):
+        eid=next(iter(targets))
+        try:
+            single=api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books})
+            if isinstance(single,dict) and isinstance(single.get("data"),dict):single=single["data"]
+            diagnostics["single_event_probe"]={"event_id":eid,"response_keys":sorted(single.keys()) if isinstance(single,dict) else [],
+                "bookmaker_data":has_bookmakers(single)}
+            if has_bookmakers(single):
+                snapshots[eid]=single
+                pending=[k for k in targets if k!=eid]
+                def single_fetch(k):
+                    try:
+                        item=api_get("odds",{"apiKey":key,"eventId":k,"bookmakers":books})
+                        if isinstance(item,dict) and isinstance(item.get("data"),dict):item=item["data"]
+                        return k,item
+                    except Exception:return k,{}
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    for k,item in pool.map(single_fetch,pending):
+                        if has_bookmakers(item):snapshots[k]=item
+        except Exception as exc:
+            diagnostics["single_event_probe"]={"event_id":eid,"error":type(exc).__name__}
     diagnostics["snapshots"]=len(snapshots)
+    diagnostics["snapshots_with_bookmakers"]=sum(has_bookmakers(v) for v in snapshots.values())
     output={}
     observed=set()
     for eid,(fight,a_home,(home_name,away_name)) in targets.items():
         provider_names={"a":home_name if a_home else away_name,"b":away_name if a_home else home_name}
         raw=snapshots.get(eid,{})
+        if not isinstance(raw,dict):continue
         entries=raw.get("bookmakers",{})
         if isinstance(entries,list):
             entries={str(b.get("name") or b.get("title") or b.get("key")):b.get("markets") or b.get("odds") or [] for b in entries if isinstance(b,dict)}
