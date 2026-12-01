@@ -49,14 +49,29 @@ def features(a, b, when):
             stats = p["stats"][field][-8:]
             vals.append(sum(stats) / (len(stats) + 3))
         return np.asarray(vals)
-    return profile(a) - profile(b)
+    diff = profile(a) - profile(b)
+    pa, pb = a.get("physical", {}), b.get("physical", {})
+    physical = []
+    for key, scale in (("height_in", 6), ("reach_in", 6)):
+        av, bv = pa.get(key), pb.get(key)
+        physical.append((av-bv)/scale if av is not None and bv is not None else 0.)
+    try:
+        age_a = (date.fromisoformat(when)-date.fromisoformat(pa["dob"])).days/365.25
+        age_b = (date.fromisoformat(when)-date.fromisoformat(pb["dob"])).days/365.25
+        physical.extend([(age_a-age_b)/10, (abs(age_a-30)-abs(age_b-30))/10])
+    except (ValueError, KeyError, TypeError):
+        physical.extend([0.,0.])
+    return np.concatenate((diff, physical))
 
 
-def fit(history):
+def fit(history, physical=None):
+    physical = physical or {}
     fighters = defaultdict(new_fighter)
     samples, labels = [], []
     for f in sorted(history, key=lambda x: (x["date"], x["id"])):
         a, b = (fighters[f["fighter_" + s + "_id"]] for s in ("a", "b"))
+        a["physical"] = physical.get(f["fighter_a_id"], {})
+        b["physical"] = physical.get(f["fighter_b_id"], {})
         winner = f.get("winner_id")
         valid = winner in (f["fighter_a_id"], f["fighter_b_id"])
         if valid and min(len(a["history"]), len(b["history"])) >= 3:
@@ -119,7 +134,7 @@ def fighter_rows(fighters):
                      "rating":round(p["rating"],1),"wins":p["wins"],"losses":p["losses"],
                      "other":p["other"],"last_fight":p["history"][-1]["date"] if p["history"] else None,
                      "stats":{k:mean(v[-8:]) for k,v in p["stats"].items()},
-                     "history":p["history"][-10:]})
+                     "history":p["history"][-10:], "physical":p.get("physical", {})})
     return sorted(rows,key=lambda p:-p["rating"])
 
 
