@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 import math
+import re
 
 import numpy as np
 from scipy.optimize import minimize
@@ -18,6 +19,31 @@ def method_group(value):
         return "Submission"
     if "dec" in text:
         return "Decision"
+    return None
+
+
+def bout_gender(weight_class):
+    """UFCStats labels women's bouts explicitly; standard unprefixed classes
+    are men's competition. Catch/open weight is resolved from career evidence
+    first, then the source's unprefixed historical division convention.
+    """
+    text = str(weight_class or "").lower().replace("’", "'")
+    if re.search(r"\bwomen(?:'s|s)?\b", text):
+        return "women"
+    if re.search(r"\bmen(?:'s|s)?\b", text):
+        return "men"
+    if re.search(r"\b(?:flyweight|bantamweight|featherweight|lightweight|welterweight|middleweight|heavyweight)\b", text):
+        return "men"
+    return None
+
+
+def career_gender(profile):
+    evidence = {h.get("gender") for h in profile["history"]} - {None}
+    if len(evidence) == 1:
+        return next(iter(evidence))
+    if not evidence and any(re.search(r"\b(?:catch\s*weight|open\s*weight)\b", str(h.get("weight_class") or ""), re.I) for h in profile["history"]):
+        return "men"
+    # Conflicting or missing classification is not a license to guess.
     return None
 
 
@@ -100,6 +126,7 @@ def fit(history, physical=None):
                     p["stats"][field].append(15 * (values[i] - values[1-i]) / minutes)
             p["history"].append({"date":f["date"], "opponent":f["fighter_" + opponent],
                 "opponent_id":f["fighter_" + opponent + "_id"], "result":result,
+                "weight_class":f.get("weight_class"), "gender":bout_gender(f.get("weight_class")),
                 "method":f.get("method"), "round":f.get("round"), "time":f.get("time")})
     diagnostics = {"samples":len(samples), "validated":False}
     if len(samples) < 150:
@@ -131,7 +158,7 @@ def fighter_rows(fighters):
     rows = []
     for fid,p in fighters.items():
         rows.append({"id":fid,"name":p.get("name",fid),"weight_class":p.get("weight_class"),
-                     "rating":round(p["rating"],1),"wins":p["wins"],"losses":p["losses"],
+                     "gender":career_gender(p), "rating":round(p["rating"],1),"wins":p["wins"],"losses":p["losses"],
                      "other":p["other"],"last_fight":p["history"][-1]["date"] if p["history"] else None,
                      "stats":{k:mean(v[-8:]) for k,v in p["stats"].items()},
                      "history":p["history"][-10:], "physical":p.get("physical", {})})
