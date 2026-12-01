@@ -41,21 +41,23 @@ def enrich(cards, events):
             matches=[]
             for event in events:
                 if not str(event.get("name","")).startswith("UFC"):continue
-                for bout in event.get("competitions",[]):
+                for order,bout in enumerate(event.get("competitions",[])):
                     athletes={key(c.get("athlete",{}).get("fullName") or c.get("athlete",{}).get("displayName") or "") for c in bout.get("competitors",[])}
                     try:
                         start=datetime.fromisoformat(bout.get("date","").replace("Z","+00:00"))
                         if start.tzinfo is None or abs((start.date()-date).days)>1:continue
                     except (ValueError,TypeError):continue
-                    if athletes==pair:matches.append((event,bout,start))
+                    if athletes==pair:matches.append((event,bout,start,order))
             if len(matches)!=1:continue
-            event,bout,start=matches[0]
+            event,bout,start,order=matches[0]
             status=bout.get("status",{}).get("type",{})
             rounds=bout.get("format",{}).get("regulation",{}).get("periods")
             if rounds in (3,5):
                 fight["scheduled_rounds"]=rounds
                 fight["rounds_source"]=URL
             attach_card_time(fight, bout)
+            fight["card_order"]=order
+            fight["card_order_source"]=URL
             if status.get("name") in ("STATUS_CANCELED","STATUS_CANCELLED","STATUS_POSTPONED","STATUS_SUSPENDED"):
                 fight["status"]="cancelled" if "CANCEL" in status["name"] else "postponed"
                 fight["availability_report"]={"status":fight["status"],"reason":status.get("description") or status["name"],"source":"https://www.espn.com/mma/fightcenter/_/id/"+str(event.get("id"))+"/league/ufc"}
@@ -84,7 +86,7 @@ def fallback_cards(events,history):
         if date<today:continue
         eid="espn-"+str(event["id"])
         card={"id":eid,"name":name,"date":date.isoformat(),"source":URL,"fights":[]}
-        for bout in event.get("competitions",[]):
+        for order,bout in enumerate(event.get("competitions",[])):
             athletes=bout.get("competitors",[])
             status=bout.get("status",{}).get("type",{})
             scheduled=status.get("name")=="STATUS_SCHEDULED" or (status.get("state")=="pre" and status.get("name") not in ("STATUS_CANCELED","STATUS_CANCELLED","STATUS_POSTPONED","STATUS_SUSPENDED"))
@@ -106,6 +108,8 @@ def fallback_cards(events,history):
             rounds=bout.get("format",{}).get("regulation",{}).get("periods")
             if rounds in (3,5):f["scheduled_rounds"]=rounds;f["rounds_source"]=URL
             attach_card_time(f, bout)
+            f["card_order"]=order
+            f["card_order_source"]=URL
             card["fights"].append(f)
         if card["fights"]:cards.append(card)
     return sorted(cards,key=lambda x:x["date"])[:4]
