@@ -282,6 +282,7 @@ def refresh(cards, history, lookup, training_limit=20):
             row["career_record_source"]=p["source"]
         if not row.get("wins") and not row.get("losses") and not row.get("other"):
             row["career_rating"]=rating_estimate(p,today,points,names)
+            row["career_rating_source"]="Professional fight results, recency and known opponent rating; descriptive estimate"
             row.pop("initial_rating",None)
     # Require the actual historical target bout to be present on both profiles.
     # This prevents same-name mismatches and training on partial careers.
@@ -311,8 +312,14 @@ def refresh(cards, history, lookup, training_limit=20):
     models={};reports={}
     for group in ("newcomer","experienced"):
         model,status=fit_win_cohort(samples[group],labels[group])
+        if model is not None:
+            cut=int(len(labels[group])*.8)
+            x=np.asarray(samples[group][cut:]);y=np.asarray(labels[group][cut:])
+            baseline=float(np.mean((expit(x[:,-1]*math.log(10))-y)**2))
+            status["ufc_elo_baseline_brier"]=baseline
+            status["validated"]=bool(status["brier"]<baseline)
+            if status["validated"]:models[group]=model
         reports[group]=status
-        if model is not None:models[group]=model
     t,method_status=fit_career_methods(method_examples)
     return (profiles,points,names,models,t,base_rate(overall)),{"scheduled":len(scheduled),"complete_career_histories":sum(bool(lookup.get(i,{}).get("career_stats")) for i in scheduled),
         "missing_career_histories":[n for i,n in scheduled.items() if not lookup.get(i,{}).get("career_stats")],
@@ -326,6 +333,9 @@ def project_career(f, state, lookup):
     ra,rb=past_rating(a,when,points),past_rating(b,when,points)
     group="newcomer" if ra is None or rb is None else "experienced"
     # Preserve the established model unless the new cohort has passed its own holdout.
+    # Established UFC projections stay on their existing calibrated technical
+    # model until a direct out-of-sample comparison against it is available.
+    if group=="experienced" and f.get("win_probability_a") is not None:return
     model=models.get(group)
     if model is None:return
     xa,xb=career_features(profiles[a],when,points,names),career_features(profiles[b],when,points,names)
