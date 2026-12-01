@@ -155,12 +155,8 @@ def build_nhl_matchup_history(slates):
                 print(f"NHL matchup schedule {jobs[job]} unavailable: {exc}", flush=True)
     cache_dir = DATA / "boxscore_cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    # Bound work per matchup, rather than letting one matchup exhaust the budget.
-    selected = {}
-    for pair in pairs:
-        ids = sorted((gid for gid, (p, _) in completed.items() if p == pair),
-                     key=lambda gid: completed[gid][1], reverse=True)[:8]
-        selected.update({gid: completed[gid] for gid in ids})
+    # Include every completed matchup in the three-season window.
+    selected = completed
     boxes = {}
     missing = []
     for gid in selected:
@@ -204,6 +200,9 @@ def build_nhl_matchup_history(slates):
         date = box.get("gameDate") or completed.get(gid, (None, ""))[1]
         if not date or date >= today.isoformat():
             continue
+        season_year = int(date[:4]) - (int(date[5:7]) < 7)
+        if season_year not in (year, year-1, year-2):
+            continue
         for side, team, opponent in (("awayTeam", away, home), ("homeTeam", home, away)):
             roster = (box.get("playerByGameStats") or {}).get(side) or {}
             for group in ("forwards", "defense"):
@@ -212,7 +211,7 @@ def build_nhl_matchup_history(slates):
                     if not pid or any(player.get(k) is None for k in ("goals", "assists", "points", "sog")):
                         continue
                     indexed[(team, opponent, pid)].append({
-                        "date": date, "player": _name(player.get("name")),
+                        "date": date, "season_year": season_year, "player": _name(player.get("name")),
                         "position": player.get("position") or "",
                         "goals": int(player["goals"]), "assists": int(player["assists"]),
                         "points": int(player["points"]), "shots": int(player["sog"])})
@@ -220,19 +219,25 @@ def build_nhl_matchup_history(slates):
         output = []
         for game in games:
             away, home = game["away"], game["home"]
-            rows = []
-            for (team, opponent, pid), appearances in indexed.items():
-                if (team, opponent) not in ((away, home), (home, away)):
-                    continue
-                appearances.sort(key=lambda p: p["date"], reverse=True)
-                n = len(appearances)
-                totals = {k: sum(p[k] for p in appearances) for k in ("goals", "assists", "points", "shots")}
-                rows.append({"player_id": pid, "player": appearances[0]["player"],
-                             "team": team, "opponent": opponent, "position": appearances[0]["position"],
-                             "games": n, **totals, "goals_per_game": round(totals["goals"]/n, 2),
-                             "shots_per_game": round(totals["shots"]/n, 2)})
-            rows.sort(key=lambda p: (p["points"], p["shots"]), reverse=True)
-            output.append({"game_id": game["game_id"], "players": rows})
+            windows = {}
+            for key, years in (("current", (year,)), ("last", (year-1,)), ("three", (year, year-1, year-2))):
+                rows = []
+                for (team, opponent, pid), appearances in indexed.items():
+                    if (team, opponent) not in ((away, home), (home, away)):
+                        continue
+                    appearances = [p for p in appearances if p["season_year"] in years]
+                    if not appearances:
+                        continue
+                    appearances.sort(key=lambda p: p["date"], reverse=True)
+                    n = len(appearances)
+                    totals = {k: sum(p[k] for p in appearances) for k in ("goals", "assists", "points", "shots")}
+                    rows.append({"player_id": pid, "player": appearances[0]["player"],
+                                 "team": team, "opponent": opponent, "position": appearances[0]["position"],
+                                 "games": n, **totals, "goals_per_game": round(totals["goals"]/n, 2),
+                                 "shots_per_game": round(totals["shots"]/n, 2)})
+                rows.sort(key=lambda p: (p["points"], p["shots"]), reverse=True)
+                windows[key] = rows
+            output.append({"game_id": game["game_id"], "players": windows["three"], "seasons": windows})
         save(subdir, "matchup_history.json", {"games": output})
         print(f"NHL {subdir or 'current'} matchup history: {sum(bool(g['players']) for g in output)}/{len(output)} games populated", flush=True)
 
