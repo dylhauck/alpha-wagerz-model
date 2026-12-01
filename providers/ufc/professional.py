@@ -160,7 +160,7 @@ def career_summary(bouts):
     durations=[b["minutes"] for b in bouts if b.get("minutes") is not None]
     return {"bouts":len(bouts),"wins":wins,"losses":counts["L"],"draws":counts["D"],
             "no_contests":counts["NC"],"ko_wins":methods["KO/TKO"],"submission_wins":methods["Submission"],
-            "decision_wins":methods["Decision"],"finish_rate":(methods["KO/TKO"]+methods["Submission"])/wins if wins else None,
+            "decision_wins":methods["Decision"],"finish_rate":(methods["KO/TKO"]+methods["Submission"])/wins if wins and sum(methods[m] for m in ("KO/TKO","Submission","Decision"))==wins else None,
             "win_rate":wins/(wins+counts["L"]+counts["D"]) if wins+counts["L"]+counts["D"] else None,
             "win_streak":streak,"average_minutes":sum(durations)/len(durations) if durations else None,
             "duration_samples":len(durations),"last_fight":bouts[-1]["date"]}
@@ -284,6 +284,7 @@ def refresh(cards, history, lookup, training_limit=20):
         bouts=before(p,today)
         s=career_summary(bouts)
         row["career_stats"]=s
+        row["career_stats_source"]=p["source"]
         row["career_history"]=bouts[-20:]
         row["career_history_source"]=p["source"]
         physical=row.setdefault("physical",{})
@@ -337,8 +338,8 @@ def refresh(cards, history, lookup, training_limit=20):
             if status["validated"]:models[group]=model
         reports[group]=status
     t,method_status=fit_career_methods(method_examples)
-    return (profiles,points,names,models,t,base_rate(overall)),{"scheduled":len(scheduled),"complete_career_histories":sum(bool(lookup.get(i,{}).get("career_stats")) for i in scheduled),
-        "missing_career_histories":[n for i,n in scheduled.items() if not lookup.get(i,{}).get("career_stats")],
+    return (profiles,points,names,models,t,base_rate(overall)),{"scheduled":len(scheduled),"complete_career_histories":sum(bool(lookup.get(i,{}).get("career_history_source")) for i in scheduled),
+        "missing_career_histories":[n for i,n in scheduled.items() if not lookup.get(i,{}).get("career_history_source")],
         "cached_profiles":len(profiles),"attempted_profiles":len(pending),"cohorts":reports,"method_model":method_status}
 
 def project_career(f, state, lookup):
