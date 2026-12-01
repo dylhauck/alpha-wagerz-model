@@ -205,7 +205,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
             if match:
                 eid,a_home,stamp,event=match
                 if eid in targets:continue
-                targets[eid]=(f,a_home)
+                targets[eid]=(f,a_home,event_participants(event))
                 f["market_event_id"]=eid
                 # Sportsbook event times may be placeholders; never override broadcast times.
                 f["market_start_time"]=stamp.isoformat()
@@ -227,7 +227,8 @@ def markets(cards, outcome_state=None, diagnostics=None):
     diagnostics["snapshots"]=len(snapshots)
     output={}
     observed=set()
-    for eid,(fight,a_home) in targets.items():
+    for eid,(fight,a_home,(home_name,away_name)) in targets.items():
+        provider_names={"a":home_name if a_home else away_name,"b":away_name if a_home else home_name}
         raw=snapshots.get(eid,{})
         entries=raw.get("bookmakers",{})
         if isinstance(entries,list):
@@ -251,7 +252,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
                             quotes.append({"type":"moneyline","pick":fight["fighter_"+side]+" ML","odds":price,
                                 "probability":fight.get("win_probability_"+side),"bookmaker":book})
                     else:
-                        quotes.extend(parse_market(fight,kind,row,book,norm,a_home))
+                        quotes.extend(parse_market(fight,kind,row,book,norm,a_home,provider_names))
         output[fight["id"]]=quotes
     diagnostics.update(quoted_fights=sum(bool(q) for q in output.values()),quotes=sum(map(len,output.values())),observed_markets=sorted(observed))
     diagnostics["status"]="ok" if diagnostics["quotes"] else "no_quotes"
