@@ -33,7 +33,12 @@ def bulk_history():
         for row in people:
             if row.get("FIGHTER") and row.get("URL"):
                 names[row["FIGHTER"].strip().casefold()].add(identifier(row["URL"]))
-        event_map={r["EVENT"]: (identifier(r["URL"]),datetime.strptime(r["DATE"],"%B %d, %Y").date().isoformat()) for r in events if r.get("DATE") and r.get("URL")}
+        event_map={}
+        for row in events:
+            try:
+                day=datetime.strptime(row["DATE"].strip(),"%B %d, %Y").date().isoformat()
+                if row.get("URL") and row.get("EVENT"):event_map[row["EVENT"].strip()]=(identifier(row["URL"]),day)
+            except (ValueError,KeyError,AttributeError):continue
         stat_map=defaultdict(dict)
         for row in stats:
             if row.get("ROUND","").strip().lower() not in ("round 1","round 2","round 3","round 4","round 5","1","2","3","4","5"):continue
@@ -43,17 +48,18 @@ def bulk_history():
         seen=set()
         today=datetime.now(timezone.utc).date().isoformat()
         for row in results:
-            pair=row.get("BOUT","").split(" vs. ")
-            if len(pair)!=2 or row.get("EVENT") not in event_map or not row.get("URL"):continue
+            pair=re.split(r"\s+vs\.?\s+",row.get("BOUT","").strip(),flags=re.I)
+            event_name=row.get("EVENT","").strip()
+            if len(pair)!=2 or event_name not in event_map or not row.get("URL"):continue
             ids=[names[n.strip().casefold()] for n in pair]
             if any(len(v)!=1 for v in ids):continue
             a,b=[next(iter(v)) for v in ids]
             if a==b:continue
-            eid,day=event_map[row["EVENT"]]
+            eid,day=event_map[event_name]
             fid=identifier(row["URL"])
             if fid in seen or day>=today:continue
             seen.add(fid)
-            outcome=row.get("OUTCOME","").strip().lower()
+            outcome=re.sub(r"\s+","",row.get("OUTCOME","").lower())
             fmt=re.match(r"^([35])\s*Rnd\s*\((5-5-5(?:-5-5)?)\)",row.get("TIME FORMAT",""))
             f={"id":fid,"event_id":eid,"date":day,"status":"completed","fighter_a":pair[0],"fighter_b":pair[1],
                "fighter_a_id":a,"fighter_b_id":b,"weight_class":row.get("WEIGHTCLASS"),"method":row.get("METHOD"),
@@ -80,9 +86,14 @@ def bulk_history():
                     except (ValueError,KeyError,IndexError,TypeError):break
                 if len(values)==2:f[field]=values
             out[eid].append(f)
-        if len(out)<500 or sum(map(len,out.values()))<5000:raise ValueError("Incomplete UFC history snapshot")
+        count=sum(map(len,out.values()))
+        print(f"UFC historical CSV parse: {len(events)} source events, {len(results)} results, {len(out)} matched events, {count} matched fights",flush=True)
+        if not count:raise ValueError("No historical fights matched source fighter IDs")
+        if len(out)<len(old.get("events",{})):
+            print("UFC retaining larger previous history snapshot",flush=True)
+            return old["events"]
         write(cache,{"updated_at":datetime.now(timezone.utc).isoformat(),"events":dict(out),"source":BASE})
         return dict(out)
     except (requests.RequestException,ValueError,KeyError,TypeError) as exc:
-        print("UFC bulk history unavailable:",type(exc).__name__,flush=True)
+        print(f"UFC bulk history unavailable: {type(exc).__name__}: {exc}",flush=True)
         return old.get("events",{})
