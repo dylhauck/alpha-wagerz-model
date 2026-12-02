@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import os
+from providers.bookmakers import configured_books
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -18,22 +19,16 @@ WEB=ROOT.parent/"alpha-wagerz-web"/"public"/"data"/"nfl"
 def normalize_period_markets(markets):
     """Accept quarter/half naming variants without changing sportsbook prices."""
     normalized=[]
-    labels=(
-        (r"\\b(?:first|1st)\\s*(?:quarter|qtr)\\b|\\bquarter\\s*1\\b|\\bq1\\b|\\b1q\\b", "Q1"),
-        (r"\\b(?:second|2nd)\\s*(?:quarter|qtr)\\b|\\bquarter\\s*2\\b|\\bq2\\b|\\b2q\\b", "Q2"),
-        (r"\\b(?:third|3rd)\\s*(?:quarter|qtr)\\b|\\bquarter\\s*3\\b|\\bq3\\b|\\b3q\\b", "Q3"),
-        (r"\\b(?:fourth|4th)\\s*(?:quarter|qtr)\\b|\\bquarter\\s*4\\b|\\bq4\\b|\\b4q\\b", "Q4"),
-        (r"\\b(?:first|1st)\\s*half\\b|\\bhalf\\s*1\\b|\\b1h\\b", "1H"),
-        (r"\\b(?:second|2nd)\\s*half\\b|\\bhalf\\s*2\\b|\\b2h\\b", "2H"),
-    )
+    from providers.nba.nba_live_markets import period_key
     for market in markets:
         if not isinstance(market,dict):continue
         name=market_name(market)
-        period=next((label for pattern,label in labels if re.search(pattern,name,re.I)),None)
+        period=period_key(name)
         if not period:continue
         kind=name.lower()
+        if any(x in kind for x in ("player","alternate","alternative","odd/even","race to")):continue
         if "team" in kind and any(x in kind for x in ("total","points")):category="Team Total"
-        elif any(x in kind for x in ("moneyline","money line","winner","to win","result")):category="Moneyline"
+        elif re.search(r"\bml\b",kind) or any(x in kind for x in ("moneyline","money line","winner","to win","result")):category="Moneyline"
         elif any(x in kind for x in ("spread","handicap","point line")):category="Spread"
         elif any(x in kind for x in ("total","over/under","over under","points")):category="Total"
         else:continue
@@ -50,7 +45,7 @@ def build_nfl_period_markets():
     if not key:
         print("NFL period markets: missing ODDS_API_IO_KEY; preserving existing files",flush=True)
         return
-    books=[x.strip() for x in os.getenv("NFL_ODDS_API_IO_BOOKMAKERS","FanDuel,DraftKings").split(",") if x.strip()]
+    books=configured_books("NFL_ODDS_API_IO_BOOKMAKERS")
     now=datetime.now(timezone.utc)
     try:
         events=api_get("events",{"apiKey":key,"sport":"american-football",
@@ -95,7 +90,7 @@ def build_nfl_period_markets():
             raw=fetched.get(str(eid))
             if not isinstance(raw,dict): continue
             if "bookmakers" not in raw and isinstance(raw.get("data"),dict):raw=raw["data"]
-            items=bookmaker_items(raw)
+            items=bookmaker_items(raw, books)
             periods={}
             for book in books:
                 entry=next(((n,m) for n,m in items if norm(n)==norm(book)),None)

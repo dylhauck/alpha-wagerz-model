@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import gzip
+import math
 from providers.odds_bulk import fetch_many
 import json
 import os
+from providers.bookmakers import configured_books
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -19,7 +21,7 @@ MODEL = ROOT / 'data' / 'processed' / 'nba'
 WEB = ROOT.parent / 'alpha-wagerz-web' / 'public' / 'data' / 'nba'
 API_KEY = os.getenv('ODDS_API_IO_KEY')
 BASE = os.getenv('ODDS_API_IO_BASE', 'https://api.odds-api.io/v3').rstrip('/')
-BOOKS = [x.strip() for x in os.getenv('NBA_ODDS_API_IO_BOOKMAKERS', 'FanDuel,DraftKings').split(',') if x.strip()]
+BOOKS = configured_books("NBA_ODDS_API_IO_BOOKMAKERS")
 DEBUG = os.getenv('NBA_MARKETS_DEBUG', '0') == '1'
 # Cap concurrency to protect the provider and keep request behavior predictable.
 ODDS_WORKERS = max(1, min(6, int(os.getenv('NBA_ODDS_WORKERS', '4'))))
@@ -40,7 +42,8 @@ def number(value):
     if isinstance(value, bool) or value is None:
         return None
     try:
-        return float(value)
+        v = float(value)
+        return v if math.isfinite(v) else None
     except (TypeError, ValueError):
         return None
 
@@ -90,7 +93,8 @@ def event_teams(event):
         return ''
     return get_team('away', 'awayTeam', 'away_team'), get_team('home', 'homeTeam', 'home_team')
 
-def bookmaker_items(payload):
+def bookmaker_items(payload, books=None):
+    books = BOOKS if books is None else books
     raw = payload.get('bookmakers', {}) if isinstance(payload, dict) else {}
     if isinstance(raw, dict):
         entries = list(raw.items())
@@ -102,7 +106,7 @@ def bookmaker_items(payload):
         return []
     result = []
     for name, markets in entries:
-        if not any(norm(name) == norm(book) for book in BOOKS):
+        if not any(norm(name) == norm(book) for book in books):
             continue
         if isinstance(markets, dict):
             markets = [dict(value, name=value.get('name') or key)
@@ -121,26 +125,22 @@ def rows(m):
     return [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
 
 
-def is_period(name):
-    s = name.lower()
-    if re.search(r'\b(q[1-4]|quarter|1st half|2nd half|first half|second half|half time|halftime|\bht\b|\b1h\b|\b2h\b)\b', s):
-        return True
-    return False
-
 def period_key(name):
     s = re.sub(r'[_-]+', ' ', str(name).lower())
-    patterns = [
-        (r'\b(?:q\s*1|1st quarter|first quarter|quarter 1|1st qtr|1q)\b', 'Q1'),
-        (r'\b(?:q\s*2|2nd quarter|second quarter|quarter 2|2nd qtr|2q)\b', 'Q2'),
-        (r'\b(?:q\s*3|3rd quarter|third quarter|quarter 3|3rd qtr|3q)\b', 'Q3'),
-        (r'\b(?:q\s*4|4th quarter|fourth quarter|quarter 4|4th qtr|4q)\b', 'Q4'),
-        (r'\b(?:2h|2nd half|second half|half 2)\b', '2H'),
-        (r'\b(?:1h|1st half|first half|half 1|half time|halftime|ht)\b', '1H'),
-    ]
-    for pattern, key in patterns:
-        if re.search(pattern, s):
-            return key
+    for n, ordinal, word in ((1,'1st','first'),(2,'2nd','second'),(3,'3rd','third'),(4,'4th','fourth')):
+        if re.search(rf'\b(?:q\s*{n}|{n}\s*q|(?:{ordinal}|{word}|{n})\s*(?:quarter|qtr)|(?:quarter|qtr)\s*{n})\b', s):
+            return f'Q{n}'
+    for n, ordinal, word in ((1,'1st','first'),(2,'2nd','second')):
+        if re.search(rf'\b(?:{n}\s*h|h\s*{n}|(?:{ordinal}|{word}|{n})\s*half|half\s*{n})\b', s):
+            return f'{n}H'
+    if re.search(r'\b(?:half time|halftime|ht)\b', s):
+        return '1H'
     return None
+
+
+def is_period(name):
+    return period_key(name) is not None or bool(re.search(r'\b(?:quarter|qtr|half|period)\b', str(name).lower()))
+
 
 def parse_team(book, markets):
     result = {'bookmaker': book, 'moneyline': None, 'spread': None, 'total': None, 'team_totals': None}
@@ -149,20 +149,26 @@ def parse_team(book, markets):
         if not isinstance(m, dict):
             continue
         name = market_name(m).lower()
-        if 'player' in name:
+        if 'player' in name or any(x in name for x in ('alternate','alternative','odd/even','race to','correct score')):
             continue
         period = period_key(name)
+        if not period and is_period(name):
+            continue
+        # ML 1Q / ML HT are the provider's canonical period winner labels.
+        base = re.sub(r'\b(?:q\s*[1-4]|[1-4]\s*q|[12]\s*h|h\s*[12]|ht)\b', '', name).strip()
         target = periods.setdefault(period, {'bookmaker': book, 'moneyline': None, 'spread': None, 'total': None, 'team_totals': None}) if period else result
         for row in rows(m):
-            if norm(name) in ('ml', 'moneyline') or 'moneyline' in name or 'match winner' in name or '1x2' in name:
+            if norm(base) in ('ml', 'moneyline') or 'moneyline' in name or 'money line' in name or 'match winner' in name or '1x2' in name:
                 home, away = first(row, 'home', 'homeOdds', 'home_odds'), first(row, 'away', 'awayOdds', 'away_odds')
-                if home is not None and away is not None and target['moneyline'] is None:
-                    target['moneyline'] = {'home': american(home), 'away': american(away)}
+                hp, ap = american(home), american(away)
+                if hp is not None and ap is not None and target['moneyline'] is None and not any(k in row and row[k] not in (None,'') for k in ('draw','tie','drawOdds')):
+                    target['moneyline'] = {'home': hp, 'away': ap}
             elif ('spread' in name or 'handicap' in name) and 'team' not in name:
                 line = first(row, 'hdp', 'line', 'point')
                 home, away = first(row, 'home', 'homeOdds', 'home_odds'), first(row, 'away', 'awayOdds', 'away_odds')
-                if line is not None and home is not None and away is not None and target['spread'] is None:
-                    target['spread'] = {'home_line': line, 'away_line': -line, 'home_odds': american(home), 'away_odds': american(away)}
+                hp, ap = american(home), american(away)
+                if line is not None and hp is not None and ap is not None and target['spread'] is None:
+                    target['spread'] = {'home_line': line, 'away_line': -line, 'home_odds': hp, 'away_odds': ap}
             elif 'team total' in name or 'teamtotal' in norm(name):
                 side = 'home' if 'home' in name else 'away' if 'away' in name else None
                 line = first(row, 'hdp', 'line', 'point')
@@ -282,15 +288,18 @@ def parse_first_basket(book, markets, event_id, game_id):
             continue
         for row in rows(market):
             label = str(row.get('label') or row.get('name') or '').strip()
-            match = re.fullmatch(r'\\s*(.*?)\\s*\\(First Basket\\)\\s*', label, flags=re.I)
-            if not match:
+            match = re.fullmatch(r'\s*(.*?)\s*\(First Basket\)\s*', label, flags=re.I)
+            if match:
+                player = match.group(1).strip()
+            elif norm(name) in ('firstbasket','firstmadefieldgoal'):
+                player = str(row.get('playerName') or row.get('player_name') or label).strip()
+            else:
                 continue
-            player = match.group(1).strip()
             if not player or norm(player) in ('anyplayer', 'none', 'other'):
                 continue
             # Explicitly decimal YES odds: never require an under side.
-            decimal_yes = first(row, 'over', 'overOdds', 'over_odds')
-            if decimal_yes is None or decimal_yes <= 1:
+            decimal_yes = first(row, 'over', 'overOdds', 'over_odds', 'yes', 'price', 'odds')
+            if decimal_yes is None:
                 continue
             price = american(decimal_yes)
             if price is None or abs(price) < 100:

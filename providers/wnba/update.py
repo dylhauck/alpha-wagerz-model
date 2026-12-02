@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import json
 import math
 import os
+from providers.bookmakers import configured_books
 import re
 import unicodedata
 import pandas as pd
@@ -421,7 +422,7 @@ def live_markets(games,teams,roster):
     from providers.odds_bulk import fetch_many
     # Existing adapter's date and participant helpers are league-neutral.
     from providers.ufc.markets import event_participants,event_stamp
-    key=os.getenv('ODDS_API_IO_KEY');books=[b.strip() for b in os.getenv('WNBA_ODDS_BOOKMAKERS','FanDuel,DraftKings').split(',') if b.strip()]
+    key=os.getenv('ODDS_API_IO_KEY');books=configured_books("WNBA_ODDS_BOOKMAKERS")
     if not key:return [],[],[],{'status':'missing_api_key'}
     events=shared.api_get('events',{'apiKey':key,'sport':'basketball','status':'pending','from':datetime.now(timezone.utc).isoformat(),'to':(datetime.fromisoformat(games[-1]['game_datetime_utc'])+timedelta(days=1)).isoformat(),'limit':1000})
     if isinstance(events,dict):events=events.get('events',events.get('data',[]))

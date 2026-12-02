@@ -5,6 +5,7 @@ from functools import lru_cache
 from providers.odds_bulk import fetch_many
 import json
 import os
+from providers.bookmakers import configured_books
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -51,14 +52,7 @@ LEAGUE = os.getenv(
     "usa-nfl",
 )
 
-BOOKMAKERS = [
-    value.strip()
-    for value in os.getenv(
-        "NFL_ODDS_API_IO_BOOKMAKERS",
-        "FanDuel,DraftKings",
-    ).split(",")
-    if value.strip()
-]
+BOOKMAKERS = configured_books("NFL_ODDS_API_IO_BOOKMAKERS")
 
 BOOKMAKER_PRIORITY = {
     name.lower(): index

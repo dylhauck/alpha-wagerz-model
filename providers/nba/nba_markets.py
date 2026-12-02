@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+from providers.bookmakers import configured_books
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -61,14 +62,7 @@ LEAGUE = os.getenv(
     "usa-nba",
 )
 
-BOOKMAKERS = [
-    value.strip()
-    for value in os.getenv(
-        "NBA_ODDS_API_IO_BOOKMAKERS",
-        "FanDuel,DraftKings",
-    ).split(",")
-    if value.strip()
-]
+BOOKMAKERS = configured_books("NBA_ODDS_API_IO_BOOKMAKERS")
 
 CURRENT_SEASON = "2026-27"
 LAST_SEASON = "2025-26"
@@ -937,7 +931,7 @@ def bookmaker_markets(
             if isinstance(
                 markets,
                 list,
-            ):
+            ) and markets:
                 return (
                     bookmaker,
                     [

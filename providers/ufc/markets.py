@@ -43,7 +43,7 @@ def tokens(name):
 ALIASES={"sharamagomedov":"sharabutdinmagomedov",
          "sharaputdinmagomedov":"sharabutdinmagomedov",
          "mehemmedeliosmanli":"mahammadaliosmanli",
-         "roqueconceicaomoreirajunior":"roqueconceicao"}
+         "roqueconceicaomoreirajunior":"roqueconceicao", "christopherpadilla":"chrispadilla"}
 
 def name_forms(name):
     t=tokens(name)

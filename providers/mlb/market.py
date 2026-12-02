@@ -1,4 +1,5 @@
 import os
+from providers.bookmakers import configured_books
 from providers.odds_bulk import fetch_many
 import re
 from datetime import datetime, time, timedelta, timezone
@@ -31,7 +32,7 @@ OUTPUT_FILE = Path("data/processed/mlb/market_lines.json")
 CACHE_DIR = Path("data/cache/mlb/markets")
 CACHE_FILE = CACHE_DIR / "latest_market_lines.json"
 
-BOOKMAKERS = ["FanDuel", "DraftKings"]
+BOOKMAKERS = configured_books("MLB_ODDS_BOOKMAKERS")
 REQUEST_TIMEOUT = 45
 
 TEAM_ALIASES = {

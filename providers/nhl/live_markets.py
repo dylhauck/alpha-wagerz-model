@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+from providers.bookmakers import configured_books
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -60,7 +61,7 @@ def hockey_markets(markets):
     """
     converted = []
     period_patterns = (
-        (r"\b(?:1st|first|1)\s*(?:period|per|prd)\b|\b(?:period|per|prd)\s*(?:1st|first|1)\b|\b(?:p1|1p)\b", "Q1"),
+        (r"\b(?:1st|first|1)\s*(?:period|per|prd|p)\b|\b(?:period|per|prd)\s*(?:1st|first|1)\b|\b(?:p1|1p)\b", "Q1"),
         (r"\b(?:2nd|second|2)\s*(?:period|per|prd)\b|\b(?:period|per|prd)\s*(?:2nd|second|2)\b|\b(?:p2|2p)\b", "Q2"),
         (r"\b(?:3rd|third|3)\s*(?:period|per|prd)\b|\b(?:period|per|prd)\s*(?:3rd|third|3)\b|\b(?:p3|3p)\b", "Q3"),
     )
@@ -87,7 +88,7 @@ def hockey_markets(markets):
             kind = "Spread"
         elif any(token in normalized for token in ("total", "over/under", "over under")):
             kind = "Total"
-        elif any(token in normalized for token in ("moneyline", "money line", "match winner", "winner", "to win", "2 way", "2-way", "two way", "result")):
+        elif normalized.strip()=="ml" or any(token in normalized for token in ("moneyline", "money line", "match winner", "winner", "to win", "2 way", "2-way", "two way", "result")):
             kind = "Moneyline"
         else:
             # Unknown names must not be silently treated as full-game markets.
@@ -135,9 +136,10 @@ def parse_shots_props(markets, game_id, book):
         if not isinstance(market, dict):
             continue
         name = str(market.get("name") or market.get("market") or "")
-        if not re.search(r"(?:player\\s+)?shots\\s+on\\s+goal|player\\s+shots\\b", name, re.I):
+        generic=norm(name)=="playerprops"
+        if not generic and not re.search(r"(?:player\s+)?shots\s+on\s+goal|player\s+shots\b", name, re.I):
             continue
-        if re.search(r"alternate|alternative|\\balt\\b|period", name, re.I):
+        if re.search(r"alternate|alternative|\balt\b|period", name, re.I):
             continue
         outcomes = market.get("odds") or market.get("outcomes") or market.get("selections") or []
         if not isinstance(outcomes, list):
@@ -147,17 +149,26 @@ def parse_shots_props(markets, game_id, book):
             if not isinstance(outcome, dict):
                 continue
             label = str(outcome.get("name") or outcome.get("label") or outcome.get("selection") or "")
-            direction = re.search(r"\\b(over|under)\\b", label, re.I)
+            match=re.fullmatch(r"\s*(.*?)\s*\((Shots on Goal|Shots|SOG)\)\s*",label,re.I)
+            if match:
+                from providers.nba.nba_live_markets import american, first
+                line=first(outcome,"hdp","line","point")
+                over,under=american(outcome.get("over")),american(outcome.get("under"))
+                if line is not None and 0.5<=line<=12.5 and line%1==0.5 and over is not None and under is not None:
+                    grouped[(norm(match[1]),line)]={"player_name":match[1].strip(),"game_id":game_id,"prop_type":"shots_on_goal","line":line,"bookmaker":book,"over_odds":over,"under_odds":under}
+                continue
+            if generic:continue
+            direction = re.search(r"\b(over|under)\b", label, re.I)
             if not direction:
                 continue
             player = str(outcome.get("player") or outcome.get("playerName") or outcome.get("participant") or "").strip()
             if isinstance(outcome.get("player"), dict):
                 player = str(outcome["player"].get("name") or "")
             if not player:
-                player = re.sub(r"\\b(?:over|under)\\b.*", "", label, flags=re.I).strip(" -:")
+                player = re.sub(r"\b(?:over|under)\b.*", "", label, flags=re.I).strip(" -:")
             line = outcome.get("line", outcome.get("point", outcome.get("handicap")))
             if line is None:
-                match = re.search(r"\\b(?:over|under)\\s*([0-9]+(?:\\.[0-9]+)?)", label, re.I)
+                match = re.search(r"\b(?:over|under)\s*([0-9]+(?:\.[0-9]+)?)", label, re.I)
                 line = match.group(1) if match else None
             try:
                 line = float(line)
@@ -179,7 +190,7 @@ def build_nhl_live_markets():
     if not key:
         print("NHL sportsbook markets: ODDS_API_IO_KEY missing; retaining previous files", flush=True)
         return
-    books = [b.strip() for b in os.getenv("NHL_ODDS_BOOKMAKERS", "FanDuel,DraftKings").split(",") if b.strip()]
+    books = configured_books("NHL_ODDS_BOOKMAKERS")
     # Provider's canonical NHL league is usa-nhl. Do not silently substitute another league.
     try:
         events = get_events(key, os.getenv("NHL_ODDS_LEAGUE", "usa-nhl"))
@@ -224,14 +235,7 @@ def build_nhl_live_markets():
                 continue
             if "bookmakers" not in raw and isinstance(raw.get("data"),dict):
                 raw=raw["data"]
-            # Do not use the NBA helper: it filters using NBA bookmaker settings.
-            bookmakers=raw.get("bookmakers",{})
-            if isinstance(bookmakers,dict):
-                entries=[(name,markets) for name,markets in bookmakers.items() if isinstance(markets,list)]
-            elif isinstance(bookmakers,list):
-                entries=[(str(b.get("name") or b.get("title")),b.get("markets",[])) for b in bookmakers if isinstance(b,dict) and isinstance(b.get("markets"),list)]
-            else:
-                entries=[]
+            entries=bookmaker_items(raw, books)
             full={}
             periods={}
             for book in books:
