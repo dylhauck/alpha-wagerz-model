@@ -87,7 +87,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 806956,Ethan Salas,135,San Diego Padres,SD,C,Catcher,L,R
 665487,Fernando Tatis Jr.,135,San Diego Padres,SD,RF,Outfielder,R,R
 666023,Freddy Fermin,135,San Diego Padres,SD,C,Catcher,R,R
-669398,Gage Workman,135,San Diego Padres,SD,3B,Third Base,L,R
 657757,Gavin Sheets,135,San Diego Padres,SD,1B,First Base,L,L
 676702,Hunter Stratton,135,San Diego Padres,SD,P,Pitcher,R,R
 701617,Ian Koenig,135,San Diego Padres,SD,P,Pitcher,L,R
@@ -204,7 +203,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 663494,Bryan Torres,138,St. Louis Cardinals,STL,LF,Outfielder,L,R
 802408,Brycen Mautz,138,St. Louis Cardinals,STL,P,Pitcher,L,L
 685464,Cade Winquest,138,St. Louis Cardinals,STL,P,Pitcher,R,R
-693409,César Prieto,138,St. Louis Cardinals,STL,3B,Third Base,L,R
 687309,Cooper Hjerpe,138,St. Louis Cardinals,STL,P,Pitcher,L,L
 700842,Eduardo Rivera,138,St. Louis Cardinals,STL,P,Pitcher,L,L
 677592,Everson Pereira,138,St. Louis Cardinals,STL,RF,Outfielder,R,R
@@ -231,6 +229,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 700241,Michael McGreevy,138,St. Louis Cardinals,STL,P,Pitcher,L,R
 701675,Nathan Church,138,St. Louis Cardinals,STL,CF,Outfielder,L,L
 686780,Pedro Pagés,138,St. Louis Cardinals,STL,C,Catcher,R,R
+664126,Pete Fairbanks,138,St. Louis Cardinals,STL,P,Pitcher,R,R
 687273,Quinn Mathews,138,St. Louis Cardinals,STL,P,Pitcher,L,L
 690916,Richard Fitts,138,St. Louis Cardinals,STL,P,Pitcher,R,R
 676617,Riley O'Brien,138,St. Louis Cardinals,STL,P,Pitcher,R,R
@@ -372,7 +371,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 624641,Edmundo Sosa,142,Minnesota Twins,MIN,2B,Second Base,R,R
 691181,Emmanuel Rodriguez,142,Minnesota Twins,MIN,CF,Outfielder,L,L
 694224,Gabriel Gonzalez,142,Minnesota Twins,MIN,RF,Outfielder,R,R
-670183,Garrett Acton,142,Minnesota Twins,MIN,P,Pitcher,L,R
 694230,Hendry Mendez,142,Minnesota Twins,MIN,OF,Outfield,L,L
 656546,Jeff Hoffman,142,Minnesota Twins,MIN,P,Pitcher,R,R
 657746,Joe Ryan,142,Minnesota Twins,MIN,P,Pitcher,R,R
@@ -564,7 +562,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 683011,Anthony Volpe,147,New York Yankees,NYY,SS,Shortstop,R,R
 669224,Austin Wells,147,New York Yankees,NYY,C,Catcher,L,R
 700250,Ben Rice,147,New York Yankees,NYY,DH,Designated Hitter,L,R
-690440,Bradley Hanner,147,New York Yankees,NYY,P,Pitcher,R,R
 694341,Brendan Beck,147,New York Yankees,NYY,P,Pitcher,R,R
 687396,Brent Headrick,147,New York Yankees,NYY,P,Pitcher,L,L
 608718,Brent Suter,147,New York Yankees,NYY,P,Pitcher,L,L
@@ -808,6 +805,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 665795,Edward Cabrera,112,Chicago Cubs,CHC,P,Pitcher,R,R
 679358,Eric Orze,112,Chicago Cubs,CHC,P,Pitcher,R,R
 668970,Gavin Hollowell,112,Chicago Cubs,CHC,P,Pitcher,R,R
+808955,Hiromi Itoh,112,Chicago Cubs,CHC,P,Pitcher,L,R
 657097,Jacob Webb,112,Chicago Cubs,CHC,P,Pitcher,R,R
 701649,James Triantos,112,Chicago Cubs,CHC,2B,Second Base,R,R
 665871,Javier Assad,112,Chicago Cubs,CHC,P,Pitcher,R,R
@@ -816,7 +814,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 663698,Joey Bart,112,Chicago Cubs,CHC,C,Catcher,R,R
 696136,Jordan Wicks,112,Chicago Cubs,CHC,P,Pitcher,L,L
 687924,Julian Aguiar,112,Chicago Cubs,CHC,P,Pitcher,L,R
-681909,Justin Dean,112,Chicago Cubs,CHC,CF,Outfielder,R,R
 657006,Justin Steele,112,Chicago Cubs,CHC,P,Pitcher,L,L
 682634,Kevin Alcántara,112,Chicago Cubs,CHC,DH,Designated Hitter,R,R
 807713,Matt Shaw,112,Chicago Cubs,CHC,RF,Outfielder,R,R
@@ -829,6 +826,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 687863,Porter Hodge,112,Chicago Cubs,CHC,P,Pitcher,R,R
 702303,Riley Martin,112,Chicago Cubs,CHC,P,Pitcher,L,L
 669020,Ryan Rolison,112,Chicago Cubs,CHC,P,Pitcher,R,L
+642232,Ryan Yarbrough,112,Chicago Cubs,CHC,P,Pitcher,R,L
 666171,Ryan Zeferjahn,112,Chicago Cubs,CHC,P,Pitcher,R,R
 571946,Shelby Miller,112,Chicago Cubs,CHC,P,Pitcher,R,R
 831664,Teruaki Sato,112,Chicago Cubs,CHC,3B,Third Base,L,R
@@ -842,16 +840,19 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 807728,Carter Graham,113,Cincinnati Reds,CIN,1B,First Base,R,R
 695505,Chase Burns,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 695534,Chase Petty,113,Cincinnati Reds,CIN,P,Pitcher,R,R
-686678,Chase Solesky,113,Cincinnati Reds,CIN,P,Pitcher,R,R
+642121,Cole Sulser,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 683175,Connor Phillips,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 667472,Dane Myers,113,Cincinnati Reds,CIN,CF,Outfielder,R,R
 701474,Duncan Davitt,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 695490,Edwin Arroyo,113,Cincinnati Reds,CIN,2B,Second Base,S,R
 682829,Elly De La Cruz,113,Cincinnati Reds,CIN,SS,Shortstop,S,R
+660853,Enyel De Los Santos,113,Cincinnati Reds,CIN,P,Pitcher,R,R
+593423,Frankie Montas,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 668933,Graham Ashcraft,113,Cincinnati Reds,CIN,P,Pitcher,L,R
 699302,Héctor Rodríguez,113,Cincinnati Reds,CIN,RF,Outfielder,L,R
 668881,Hunter Greene,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 668709,JJ Bleday,113,Cincinnati Reds,CIN,LF,Outfielder,L,L
+623474,Jimmy Herget,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 683742,Jose Franco,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 624431,Jose Trevino,113,Cincinnati Reds,CIN,C,Catcher,R,R
 682877,Juan Brito,113,Cincinnati Reds,CIN,2B,Second Base,S,R
@@ -862,7 +863,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 666157,Nick Lodolo,113,Cincinnati Reds,CIN,P,Pitcher,L,L
 682622,Noelvi Marte,113,Cincinnati Reds,CIN,RF,Outfielder,R,R
 665828,Oswaldo Cabrera,113,Cincinnati Reds,CIN,3B,Third Base,S,R
-687606,Paxton Schultz,113,Cincinnati Reds,CIN,P,Pitcher,L,R
 695076,Rhett Lowder,113,Cincinnati Reds,CIN,P,Pitcher,R,R
 701398,Sal Stewart,113,Cincinnati Reds,CIN,1B,First Base,R,R
 668715,Spencer Steer,113,Cincinnati Reds,CIN,1B,First Base,R,R
@@ -955,7 +955,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 808825,Andrew Sears,116,Detroit Tigers,DET,P,Pitcher,L,L
 701162,Ben Malgeri,116,Detroit Tigers,DET,RF,Outfielder,R,R
 676428,Brant Hurter,116,Detroit Tigers,DET,P,Pitcher,L,L
-669724,Brenan Hanifee,116,Detroit Tigers,DET,P,Pitcher,R,R
 814430,Brett Callahan,116,Detroit Tigers,DET,LF,Outfielder,L,R
 690993,Colt Keith,116,Detroit Tigers,DET,3B,Third Base,L,R
 693307,Dillon Dingler,116,Detroit Tigers,DET,C,Catcher,R,R
@@ -1007,6 +1006,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 664299,Cristian Javier,117,Houston Astros,HOU,P,Pitcher,R,R
 814490,Ethan Pecko,117,Houston Astros,HOU,P,Pitcher,R,R
 682126,Evan Reifert,117,Houston Astros,HOU,P,Pitcher,R,R
+668831,Garrett Stallings,117,Houston Astros,HOU,P,Pitcher,R,R
 669713,Hayden Wesneski,117,Houston Astros,HOU,P,Pitcher,R,R
 686613,Hunter Brown,117,Houston Astros,HOU,P,Pitcher,R,R
 670623,Isaac Paredes,117,Houston Astros,HOU,3B,Third Base,R,R
@@ -1141,12 +1141,13 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 678391,Jorbit Vivas,120,Washington Nationals,WSH,3B,Third Base,L,R
 660688,Keibert Ruiz,120,Washington Nationals,WSH,C,Catcher,S,R
 691384,Luis Perales,120,Washington Nationals,WSH,P,Pitcher,R,R
-663362,Matt Waldron,120,Washington Nationals,WSH,P,Pitcher,R,R
 683083,Nasim Nuñez,120,Washington Nationals,WSH,2B,Second Base,S,R
 801501,Nate Furman,120,Washington Nationals,WSH,2B,Second Base,L,R
+601713,Nick Pivetta,120,Washington Nationals,WSH,P,Pitcher,R,R
 687377,Orlando Ribalta,120,Washington Nationals,WSH,P,Pitcher,R,R
 665665,Reiver Sanmartin,120,Washington Nationals,WSH,P,Pitcher,L,L
 683000,Riley Cornelio,120,Washington Nationals,WSH,P,Pitcher,R,R
+621368,Taylor Hearn,120,Washington Nationals,WSH,P,Pitcher,L,L
 805809,Travis Sykora,120,Washington Nationals,WSH,P,Pitcher,R,R
 702021,Will Dion,120,Washington Nationals,WSH,P,Pitcher,L,L
 691002,Yohandy Morales,120,Washington Nationals,WSH,1B,First Base,R,R
