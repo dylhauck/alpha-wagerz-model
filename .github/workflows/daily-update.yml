@@ -434,3 +434,10 @@ jobs:
         run: |
           echo "::error::MLB was not refreshed because the Statcast master could not be restored. Other sports were allowed to run; check the publishing steps for their results."
           exit 1
+
+  # Independent college refresh: runs alongside the existing sports.
+  ncaa-update:
+    uses: ./.github/workflows/ncaa-bootstrap.yml
+    with:
+      publish: true
+    secrets: inherit

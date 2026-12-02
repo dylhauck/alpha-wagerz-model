@@ -242,14 +242,13 @@ def train(sport,games):
     Previous-season observations decay via the bounded history window.
     """
     window=CONFIG[sport]["window"]
-    league=defaultdict(list);hist=defaultdict(lambda:defaultdict(lambda:deque(maxlen=window)))
+    league=defaultdict(lambda:[0,0.0,0,0.0]);hist=defaultdict(lambda:defaultdict(lambda:deque(maxlen=window)))
     errors=defaultdict(list)
     def predict(a,h,p,neutral):
         l=league[p];ar=hist[p][a];hr=hist[p][h]
-        if len(l)<50 or min(len(ar),len(hr))<5:return None
-        mu=statistics.mean((x[0]+x[1])/2 for x in l)
-        home=[x[1]-x[0] for x in l if not x[2]]
-        adv=statistics.mean(home) if home and not neutral else 0
+        if l[0]<50 or min(len(ar),len(hr))<5:return None
+        mu=l[1]/l[0]
+        adv=l[3]/l[2] if l[2] and not neutral else 0
         def adj(rows,i):return (sum(x[i] for x in rows)+5*mu)/(len(rows)+5)
         return max(0,(adj(ar,0)+adj(hr,1))/2-adv/2),max(0,(adj(hr,0)+adj(ar,1))/2+adv/2)
     by_day=defaultdict(list)
@@ -263,7 +262,9 @@ def train(sport,games):
                 if pre:errors[p].append((hv-av-(pre[1]-pre[0]),hv+av-sum(pre)))
                 updates.append((a,h,p,av,hv,g["neutral"]))
         for a,h,p,av,hv,neutral in updates:
-            hist[p][a].append((av,hv));hist[p][h].append((hv,av));league[p].append((av,hv,neutral))
+            hist[p][a].append((av,hv));hist[p][h].append((hv,av))
+            l=league[p];l[0]+=1;l[1]+=(av+hv)/2
+            if not neutral:l[2]+=1;l[3]+=hv-av
     def forecast(a,h,p,neutral=False):
         f=predict(a,h,p,neutral);err=errors[p]
         if not f or len(err)<50:return None
@@ -309,6 +310,7 @@ def market_rows(sport,games,teams):
         if isinstance(events,dict):events=events.get("events",events.get("data",[]))
         if not isinstance(events,list):raise ValueError("Invalid events")
         index=defaultdict(set)
+        leagues=Counter(str((e.get("league") or {}).get("slug") or (e.get("league") or {}).get("name")) if isinstance(e.get("league"),dict) else str(e.get("league")) for e in events if isinstance(e,dict))
         for e in events:
             if not isinstance(e,dict) or not college_league(cfg,e):continue
             h,a=event_participants(e);dt=event_stamp(e);eid=e.get("id") or e.get("eventId")
@@ -333,7 +335,7 @@ def market_rows(sport,games,teams):
                 for p,m in periods.items():
                     if p in cfg["periods"]:row["periods"][p]=shared.merge_market(row["periods"].get(p),m)
             rows.append(row)
-        return rows,{"status":"ok","matched":len(targets),"market_games":len(rows)}
+        return rows,{"status":"ok" if any(r["full_game"] or r["periods"] for r in rows) else "no_quotes","matched":len(targets),"market_games":len(rows),"event_leagues":dict(leagues)}
     except Exception as e:
         return [],{"status":"provider_error","error":type(e).__name__}
 
@@ -395,6 +397,11 @@ def run(sport):
         "team_stats.json":{**meta,"teams":team_stats},"model_status.json":{**meta,"history_games":len(historical),
         "archive_errors":archive_errors,"historical_scoreboard_errors":failures,"score_model":validation,"market_coverage":coverage,
         "injury_status":status,"slate_games":[len(x) for x in slates]}}
+    from providers.ncaa.players import load_player_stats
+    player_data=load_player_stats(sport,year,cache,historical,teams)
+    feeds["player_stats.json"]={**meta,**player_data}
+    feeds["model_status.json"]["player_history"]={k:v for k,v in player_data.items() if k!="players"}
+    feeds["model_status.json"]["player_count"]=len(player_data["players"])
     for i,slate in enumerate(slates):
         prefix="next/" if i else ""
         sm={**meta,"slate_date":slate[0]["game_date"] if slate else None,"game_count":len(slate)}

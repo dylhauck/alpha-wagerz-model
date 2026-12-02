@@ -1,5 +1,10 @@
 name: NCAA Data Bootstrap
 on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       publish:
@@ -68,6 +73,11 @@ jobs:
               status = json.loads((root / "model_status.json").read_text())
               assert status["league"] == "NCAA " + sport.title()
               assert status["history_games"] > 0
+              players = json.loads((root / "player_stats.json").read_text())
+              assert isinstance(players["players"], list)
+              for player in players["players"]:
+                  assert player["player_id"] and player["last_appearance_date"]
+                  assert player["career"]["games"] > 0
               for folder in (root, root / "next"):
                   slate = json.loads((folder / "slate.json").read_text())
                   projections = json.loads((folder / "betting_projections.json").read_text())
@@ -78,7 +88,7 @@ jobs:
                           assert abs(game["model"]["away_win_probability"] + game["model"]["home_win_probability"] - 100) < .001
           PY
       - name: Publish NCAA only
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == 'main'
+        if: inputs.publish && github.ref_name == 'main'
         working-directory: alpha-wagerz-web
         run: |
           git config user.name "Alpha Wagerz Automation"
