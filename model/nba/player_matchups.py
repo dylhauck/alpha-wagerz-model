@@ -1410,21 +1410,33 @@ def main() -> None:
 
     season_counts: dict[str, int] = {}
 
-    targeted_team = os.getenv("NBA_MATCHUPS_TEAM", "").strip().upper()
-    if targeted_team:
-        if targeted_team not in players_by_team:
-            raise ValueError(f"Unknown NBA matchup target team: {targeted_team}")
-        print(f"Targeted matchup recovery: {targeted_team}; bypassing slow NBA Stats bulk calls", flush=True)
-        all_logs = fetch_espn_game_logs({targeted_team: players_by_team[targeted_team]})
+    # Accept a comma-separated batch as well as the existing single-team
+    # manual backfill. One shared fetch/database/cache pass avoids repeating
+    # the near-league-wide slate gap-fill once for every requested team.
+    targeted_teams = tuple(dict.fromkeys(
+        team.strip().upper()
+        for team in os.getenv("NBA_MATCHUPS_TEAM", "").split(",")
+        if team.strip()
+    ))
+    if targeted_teams:
+        unknown = [team for team in targeted_teams if team not in players_by_team]
+        if unknown:
+            raise ValueError(f"Unknown NBA matchup target team: {', '.join(unknown)}")
+        print(f"Targeted matchup recovery: {', '.join(targeted_teams)}; bypassing slow NBA Stats bulk calls", flush=True)
+        all_logs = fetch_espn_game_logs({
+            team: players_by_team[team] for team in targeted_teams
+        })
         if not all_logs:
-            raise RuntimeError(f"No verified ESPN game logs for {targeted_team}; refusing empty publication")
+            raise RuntimeError(f"No verified ESPN game logs for {', '.join(targeted_teams)}; refusing empty publication")
         season_counts = {
             name: sum(row["season"] == name for row in all_logs)
             for name in ALL_SEASONS
         }
-        print(f"{targeted_team}: recovered {len(all_logs)} game logs", flush=True)
+        for team in targeted_teams:
+            count = sum(row["team"] == team for row in all_logs)
+            print(f"{team}: recovered {count} game logs", flush=True)
 
-    if not targeted_team:
+    if not targeted_teams:
         for index, season in enumerate(
             ALL_SEASONS,
             start=1,
@@ -1538,15 +1550,33 @@ def main() -> None:
             supplemental = fetch_espn_game_logs(targets)
             if supplemental:
                 seen = {(row["player_id"], row["season"], row["game_id"]) for row in all_logs}
-                new_rows = [row for row in supplemental
-                            if (row["player_id"], row["season"], row["game_id"]) not in seen]
+                new_rows = []
+                for row in supplemental:
+                    key = (row["player_id"], row["season"], row["game_id"])
+                    if key not in seen:
+                        new_rows.append(row)
+                        seen.add(key)
                 all_logs.extend(new_rows)
+                season_counts = {
+                    name: sum(row["season"] == name for row in all_logs)
+                    for name in ALL_SEASONS
+                }
                 matchup_database = build_matchup_database(all_logs, players_by_id)
                 print(f"NBA matchup gap-fill: merged {len(new_rows)} unique ESPN game logs", flush=True)
             else:
                 print("NBA matchup gap-fill: ESPN returned no verified logs", flush=True)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f"NBA matchup gap-fill skipped: {exc}", flush=True)
+
+    # Every explicitly requested team must have verified source rows even
+    # if the other teams in the batch succeeded. Cached rows alone are not
+    # evidence that today's targeted recovery succeeded.
+    for team in targeted_teams:
+        if not any(row["team"] == team and row["min"] > 0 for row in all_logs):
+            raise RuntimeError(
+                f"No verified ESPN game logs with playing time for {team}; "
+                "refusing incomplete targeted recovery"
+            )
 
     # NBA Stats/ESPN can return partial player coverage without raising.
     # Merge previously verified opponent splits BEFORE building either slate.
@@ -1701,10 +1731,10 @@ def main() -> None:
         return
     print(f"NBA historical matchup validation: {usable_pairs} player/opponent pairs with minutes", flush=True)
 
-    # Validate the requested team's actual slate opponents, not just the
+    # Validate each requested team's actual slate opponents, not just the
     # overall database. A successful fetch for unrelated opponents must not
     # silently publish a fully blank matchup table.
-    if targeted_team:
+    for targeted_team in targeted_teams:
         target_opponents = set()
         for game in current_games + next_games:
             away = get_team_from_game(game, "away")
@@ -1741,7 +1771,7 @@ def main() -> None:
 
     # Add source metadata.
     metadata = {
-        "source": "NBA Stats",
+        "source": "ESPN" if targeted_teams else "NBA Stats",
         "season_type": SEASON_TYPE,
         "season_row_counts": season_counts,
         "total_player_game_rows": len(
