@@ -66,8 +66,40 @@ jobs:
         run: |
           python -m pip install -r requirements.txt
 
+      - name: Check whether MLB needs the Statcast master
+        id: mlb_statcast_needed
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from datetime import date
+          from urllib.parse import urlencode
+          from urllib.request import urlopen
+
+          # Match get_todays_slate() in providers/mlb/mlb.py. The existing
+          # MLB pipeline returns before Statcast processing on an empty slate.
+          # Skip the large transfer only on a confirmed empty official schedule.
+          required = True
+          try:
+              query = urlencode({"sportId": 1, "date": date.today().isoformat()})
+              with urlopen("https://statsapi.mlb.com/api/v1/schedule?" + query, timeout=10) as response:
+                  data = json.load(response)
+              if type(data.get("totalGames")) is not int or data["totalGames"] < 0:
+                  raise ValueError("missing or invalid totalGames")
+              dates = data.get("dates")
+              if not isinstance(dates, list) or any(not isinstance(day, dict) or not isinstance(day.get("games"), list) for day in dates):
+                  raise ValueError("invalid dates/games response")
+              required = not (data["totalGames"] == 0 and not any(day["games"] for day in dates))
+              print("MLB schedule:", data["totalGames"], "games; Statcast restore required:", required)
+          except Exception as exc:
+              print("::warning::MLB schedule check inconclusive; retaining Statcast restore:", type(exc).__name__)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("required=" + str(required).lower() + "\n")
+          PY
+
       - name: Download Statcast master from R2
         id: statcast_restore
+        if: steps.mlb_statcast_needed.outputs.required != 'false'
         continue-on-error: true
         run: |
           mkdir -p alpha-wagerz-model/data/raw/mlb/statcast
@@ -144,8 +176,16 @@ jobs:
             echo "No Statcast metadata found yet; Python will create it."
           fi
 
+          # The master is append-only in providers/mlb/statcast.py. Record
+          # its size and metadata hash to avoid uploading an unchanged archive.
+          master=alpha-wagerz-model/data/raw/mlb/statcast/statcast_longterm.csv
+          metadata=alpha-wagerz-model/data/raw/mlb/statcast/statcast_master_metadata.txt
+          echo "master_size=$(stat -c %s "$master")" >> "$GITHUB_OUTPUT"
+          if [ -f "$metadata" ]; then
+            echo "metadata_hash=$(sha256sum "$metadata" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          fi
           echo "Statcast master restored from R2."
-          ls -lh alpha-wagerz-model/data/raw/mlb/statcast/statcast_longterm.csv
+          ls -lh "$master"
 
       - name: Create Google credentials file
         working-directory: alpha-wagerz-model
@@ -233,7 +273,7 @@ jobs:
         id: full_update
         working-directory: alpha-wagerz-model
         env:
-          ALPHA_WAGERZ_SKIP_MLB: ${{ steps.statcast_restore.outcome == 'success' && '0' || '1' }}
+          ALPHA_WAGERZ_SKIP_MLB: ${{ steps.statcast_restore.outcome == 'failure' && '1' || '0' }}
         run: |
           python -u -m scripts.run_full_update
 
@@ -350,7 +390,19 @@ jobs:
       - name: Save updated Statcast master to R2
         if: ${{ always() && github.ref_name == 'main' && steps.statcast_restore.outcome == 'success' && steps.full_update.outcome == 'success' }}
         continue-on-error: true
+        env:
+          RESTORED_MASTER_SIZE: ${{ steps.statcast_restore.outputs.master_size }}
+          RESTORED_METADATA_HASH: ${{ steps.statcast_restore.outputs.metadata_hash }}
         run: |
+          master=alpha-wagerz-model/data/raw/mlb/statcast/statcast_longterm.csv
+          metadata=alpha-wagerz-model/data/raw/mlb/statcast/statcast_master_metadata.txt
+          if [ -n "$RESTORED_MASTER_SIZE" ] && [ "$(stat -c %s "$master")" = "$RESTORED_MASTER_SIZE" ]; then
+            echo "Statcast master unchanged; skipping ZIP compression and upload."
+            if [ -f "$metadata" ] && [ "$(sha256sum "$metadata" | cut -d ' ' -f 1)" != "$RESTORED_METADATA_HASH" ]; then
+              aws s3 cp "$metadata" s3://alpha-wagerz-statcast/statcast_master_metadata.txt --endpoint-url "$R2_ENDPOINT_URL"
+            fi
+            exit 0
+          fi
           rm -f /tmp/statcast_longterm.zip
 
           # Fast ZIP compression. The master remains lossless; this only
