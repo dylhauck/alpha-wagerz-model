@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 from datetime import datetime, timezone
 from collections import Counter, defaultdict
-from providers.ufc.markets import discover_events, selected_books, norm, match_event, recover_events
+from providers.ufc.markets import discover_events, selected_books, selected_names, priced_events, norm, match_event, recover_events
 from providers.ufc.market_outcomes import parse_market
 from providers.ufc.outcomes import CLASSES, project_outcomes
 
@@ -24,6 +24,29 @@ class UFCMarketTests(unittest.TestCase):
     def test_use_existing_bookmaker_selection(self,get):
         get.return_value={"bookmakers":[{"name":"Bet365"},"FanDuel"]}
         self.assertEqual(selected_books("test"),"Bet365,FanDuel")
+
+    def test_nested_selection_schema(self):
+        self.assertEqual(selected_names({"data":{"selectedBookmakers":[{"name":"Bet365"},"DraftKings"]}}),["Bet365","DraftKings"])
+        self.assertEqual(selected_names({"unrecognized":["Bet365"]}),[])
+
+    @patch("providers.ufc.markets.api_get")
+    @patch.dict("os.environ", {"UFC_ODDS_BOOKMAKERS":"Bet365"})
+    def test_do_not_add_unselected_book(self,get):
+        get.return_value={"bookmakers":["FanDuel","DraftKings"]}
+        self.assertEqual(selected_books("test"),"")
+
+    @patch("providers.ufc.markets.api_get")
+    def test_bookmaker_filter_checks_already_matched_fights(self,get):
+        f={"fighter_a":"Robert Bryczek","fighter_b":"Anvarbek Daniyalbekov","status":"scheduled"}
+        c={"date":"2026-12-05","fights":[f]}
+        e={"id":42,"home":"Robert Bryczek","away":"Anvarbek Daniyalbekov",
+           "date":"2026-12-05T15:00:00Z","league":{"name":"UFC"}}
+        get.side_effect=lambda endpoint,params:[e] if params["bookmaker"]=="Bet365" else []
+        diag={}
+        result=priced_events("test",[c],"Bet365,FanDuel",datetime(2026,12,1,tzinfo=timezone.utc),diag)
+        self.assertEqual([v["id"] for v in result],[42])
+        self.assertEqual(diag["priced_events_by_book"]["Bet365"]["current_next_matched"],1)
+        self.assertEqual(diag["priced_events_by_book"]["FanDuel"]["ufc_events"],0)
 
     def test_reversed_names_preserve_home_away_and_date(self):
         fight={"fighter_a":"Robert Bryczek","fighter_b":"Anvarbek Daniyalbekov"}

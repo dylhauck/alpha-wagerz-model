@@ -177,19 +177,72 @@ def recover_events(key,cards,events,books,now):
     print(f"UFC targeted recovery: {len(found)-len(events)} additional events; {len(missing())} unresolved current/next fights",flush=True)
     return list(found.values())
 
-def selected_books(key):
+def selected_names(payload):
+    """Accept explicit selection collections, not the global bookmaker catalog."""
+    if isinstance(payload,dict):
+        for name in ("bookmakers","selectedBookmakers","selected_bookmakers","selected","data"):
+            if name in payload:
+                return selected_names(payload[name])
+        return []
+    if isinstance(payload,str):
+        payload=payload.split(",")
+    if not isinstance(payload,list):return []
+    names=[v if isinstance(v,str) else v.get("name") or v.get("bookmaker") for v in payload if isinstance(v,(str,dict))]
+    return list(dict.fromkeys(n.strip() for n in names if isinstance(n,str) and n.strip()))[:30]
+
+
+def selected_books(key, diagnostics=None):
+    diagnostics=diagnostics if diagnostics is not None else {}
     configured=os.getenv("UFC_ODDS_BOOKMAKERS","").strip()
-    if configured:return configured
     try:
         payload=api_get("bookmakers/selected",{"apiKey":key})
-        if isinstance(payload,dict):
-            payload=payload.get("bookmakers",payload.get("selected",payload.get("data",[])))
-        names=[v if isinstance(v,str) else v.get("name") for v in payload if isinstance(v,(str,dict))] if isinstance(payload,list) else []
-        names=list(dict.fromkeys(n for n in names if n))
-        if names:return ",".join(names[:30])
+        names=selected_names(payload)
+        diagnostics["selected_response_keys"]=sorted(payload) if isinstance(payload,dict) else []
+        diagnostics["account_selected_bookmakers"]=names
+        if configured:
+            requested={norm(x) for x in configured.split(",")}
+            names=[n for n in names if norm(n) in requested]
+        # The provider may auto-add a requested unselected book. Never do
+        # that implicitly: no account changes or disruption of other sports.
+        return ",".join(names)
     except Exception as exc:
-        print("UFC selected bookmaker lookup failed:",type(exc).__name__,flush=True)
-    return "FanDuel,DraftKings"
+        diagnostics["selected_lookup_error"]=safe_error(exc)
+        return ""
+
+
+def safe_error(exc):
+    # Shared HTTP adapter exceptions may include URLs and provider text.
+    # Log only status and exception class, never raw request data or keys.
+    match=re.search(r"HTTP (\d{3})",str(exc))
+    return "HTTP "+match[1] if match else type(exc).__name__
+
+
+def priced_events(key,cards,books,now,diagnostics):
+    """Provider-documented bookmaker filter returns only priced fixtures.
+    Query independently of broad discovery (which includes unpriced events).
+    """
+    all_events={}
+    per_book={}
+    wanted=[(c,f) for c in cards[:2] for f in c["fights"] if f.get("status")=="scheduled"]
+    def fetch(book):
+        try:
+            payload=api_get("events",{"apiKey":key,"sport":"mixed-martial-arts",
+                "bookmaker":book,"status":"pending","from":now.isoformat(),
+                "to":(now+timedelta(days=90)).isoformat(),"limit":1000})
+            events=[e for e in event_list(payload) if ufc_event(e) and (e.get("id") or e.get("eventId"))]
+            matched={m[0] for c,f in wanted if (m:=match_event(f,c,events))}
+            return book,events,{"ufc_events":len(events),"current_next_matched":len(matched)}
+        except Exception as exc:
+            return book,[],{"error":safe_error(exc)}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for book,events,report in pool.map(fetch,books.split(",")):
+            per_book[book]=report
+            for event in events:
+                all_events[str(event.get("id") or event.get("eventId"))]=event
+    diagnostics["priced_events_by_book"]=per_book
+    print("UFC priced event discovery:",per_book,flush=True)
+    return list(all_events.values())
+
 
 def markets(cards, outcome_state=None, diagnostics=None):
     load_dotenv()
@@ -199,16 +252,23 @@ def markets(cards, outcome_state=None, diagnostics=None):
         diagnostics["status"]="missing_api_key"
         print("UFC odds unavailable: ODDS_API_IO_KEY not configured",flush=True)
         return {}
-    books=selected_books(key)
+    books=selected_books(key,diagnostics)
+    if not books:
+        diagnostics["status"]="no_verified_selected_books"
+        print("UFC: no verified account-selected bookmakers",diagnostics,flush=True)
+        return {}
     now=datetime.now(timezone.utc)
     events=discover_events(key,now)
+    priced=priced_events(key,cards,books,now,diagnostics)
     events=recover_events(key,cards,events,books,now)
     diagnostics.update(provider_events=len(events),requested_bookmakers=books.split(","))
     targets={}
     for card in cards:
         for f in card["fights"]:
             if f.get("status") != "scheduled":continue
-            match=match_event(f,card,events)
+            # Prefer an event explicitly listed with prices over an unpriced
+            # duplicate; both must pass the same fighter/date checks.
+            match=match_event(f,card,priced) or match_event(f,card,events)
             if match:
                 eid,a_home,stamp,event=match
                 if eid in targets:continue
@@ -231,54 +291,31 @@ def markets(cards, outcome_state=None, diagnostics=None):
     print(f"UFC odds matches: {len(targets)} of {sum(f.get('status')=='scheduled' for c in cards for f in c['fights'])} scheduled fights",flush=True)
     snapshots=fetch_many(targets,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books}),
         lambda ids:api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":books}),workers=3)
-    # The documented default is the books already selected on the account.
-    # Do not change account selection or purchase a different tier.
     def unwrap(payload):
         return payload.get("data") if isinstance(payload,dict) and isinstance(payload.get("data"),dict) else payload
     def has_bookmakers(payload):
         payload=unwrap(payload)
         return isinstance(payload,dict) and bool(payload.get("bookmakers"))
     snapshots={eid:unwrap(v) for eid,v in snapshots.items()}
-    if targets and not any(has_bookmakers(x) for x in snapshots.values()):
-        # Probe several fights on the first two cards, including main events,
-        # rather than assuming one empty prelim proves all prices unavailable.
-        near_ids=[eid for eid,(f,_,_) in targets.items() if f.get("date") in {c["date"] for c in cards[:2]}]
-        near_ids=near_ids or list(targets)
-        probes=list(dict.fromkeys([near_ids[0],near_ids[len(near_ids)//2],near_ids[-1]]))
-        diagnostics["single_event_probes"]=[]
-        def probe(eid):
-            results=[]
-            for mode in ("explicit","account_default"):
-                try:
-                    params={"apiKey":key,"eventId":eid}
-                    if mode=="explicit":params["bookmakers"]=books
-                    item=unwrap(api_get("odds",params))
-                    results.append((mode,item))
-                    if has_bookmakers(item):break
-                except Exception as exc:results.append((mode,{"error_type":type(exc).__name__}))
-            return eid,results
-        modes=set()
+    # /odds requires bookmakers. An unfiltered request is a 400, not a
+    # recovery strategy. Retry explicit catalog markets only for events the
+    # bookmaker-filtered endpoint actually says are priced.
+    priced_ids={str(e.get("id") or e.get("eventId")) for e in priced}
+    retry=[eid for eid in targets if eid in priced_ids and not has_bookmakers(snapshots.get(eid))]
+    diagnostics["explicit_market_retry_count"]=len(retry)
+    if retry:
+        names="ML,Spread,Totals,Total Rounds,Fight to Go the Distance,Method of Victory,Round Betting"
+        def retry_one(eid):
+            try:
+                payload=unwrap(api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books,"markets":names}))
+                return eid,payload,None
+            except Exception as exc:return eid,{},safe_error(exc)
+        failures={}
         with ThreadPoolExecutor(max_workers=3) as pool:
-            for eid,results in pool.map(probe,probes):
-                for mode,item in results:
-                    diagnostics["single_event_probes"].append({"event_id":eid,"mode":mode,"response_keys":sorted(item.keys()) if isinstance(item,dict) else [],"bookmaker_data":has_bookmakers(item)})
-                    if has_bookmakers(item):
-                        snapshots[eid]=item
-                        modes.add(mode)
-        if modes:
-            remaining=[eid for eid in near_ids if not has_bookmakers(snapshots.get(eid))]
-            # Bounded current/next recovery; avoid duplicate calls for later cards.
-            mode="account_default" if "account_default" in modes else "explicit"
-            def single_fetch(eid):
-                try:
-                    params={"apiKey":key,"eventId":eid}
-                    if mode=="explicit":params["bookmakers"]=books
-                    return eid,unwrap(api_get("odds",params))
-                except Exception:return eid,{}
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                for eid,item in pool.map(single_fetch,remaining):
-                    if has_bookmakers(item):snapshots[eid]=item
-    # Never accept a non-selected book when an explicit selection is configured.
+            for eid,item,error in pool.map(retry_one,retry):
+                if has_bookmakers(item):snapshots[eid]=item
+                if error:failures[error]=failures.get(error,0)+1
+        diagnostics["explicit_market_retry_errors"]=failures
     diagnostics["snapshots"]=len(snapshots)
     diagnostics["snapshots_with_bookmakers"]=sum(has_bookmakers(v) for v in snapshots.values())
     output={}
@@ -286,14 +323,15 @@ def markets(cards, outcome_state=None, diagnostics=None):
     for eid,(fight,a_home,(home_name,away_name)) in targets.items():
         provider_names={"a":home_name if a_home else away_name,"b":away_name if a_home else home_name}
         raw=snapshots.get(eid,{})
-        if not isinstance(raw,dict):continue
+        if not isinstance(raw,dict) or raw.get("status") not in (None,"pending"):continue
+        if raw.get("id") is not None and str(raw["id"])!=eid:continue
         entries=raw.get("bookmakers",{})
         if isinstance(entries,list):
             entries={str(b.get("name") or b.get("title") or b.get("key")):b.get("markets") or b.get("odds") or [] for b in entries if isinstance(b,dict)}
         if not isinstance(entries,dict):continue
         quotes=[]
         for book,items in entries.items():
-            if os.getenv("UFC_ODDS_BOOKMAKERS","").strip() and norm(book) not in {norm(b) for b in books.split(",")}:continue
+            if norm(book) not in {norm(b) for b in books.split(",")}:continue
             if isinstance(items,dict):items=[dict(v,name=v.get("name") or k) for k,v in items.items() if isinstance(v,dict)]
             if not isinstance(items,list):continue
             for m in items:
@@ -313,5 +351,8 @@ def markets(cards, outcome_state=None, diagnostics=None):
         output[fight["id"]]=quotes
     diagnostics.update(quoted_fights=sum(bool(q) for q in output.values()),quotes=sum(map(len,output.values())),observed_markets=sorted(observed))
     diagnostics["status"]="ok" if diagnostics["quotes"] else "no_quotes"
+    diagnostics["market_counts"]={k:sum(q["type"]==k for rows_ in output.values() for q in rows_) for k in ("moneyline","spread","total","ko","submission","decision","distance","round")}
+    if not diagnostics["quotes"] and not any(x.get("ufc_events",0) for x in diagnostics["priced_events_by_book"].values()):
+        diagnostics["status"]="no_selected_book_coverage"
     print("UFC odds coverage:",diagnostics,flush=True)
     return output
