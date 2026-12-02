@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 from providers.nba.nba_live_markets import api_get, american, rows, market_name
 from providers.odds_bulk import fetch_many
-from providers.ufc.market_outcomes import parse_market
+from providers.ufc.market_outcomes import parse_market, numbered_orientation
 from providers.ufc.outcomes import project_outcomes
 
 def norm(value):
@@ -321,6 +321,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
     output={}
     observed=set()
     specialty_samples={}
+    orientation_counts={}
     for eid,(fight,a_home,(home_name,away_name)) in targets.items():
         provider_names={"a":home_name if a_home else away_name,"b":away_name if a_home else home_name}
         raw=snapshots.get(eid,{})
@@ -335,6 +336,10 @@ def markets(cards, outcome_state=None, diagnostics=None):
             if norm(book) not in {norm(b) for b in books.split(",")}:continue
             if isinstance(items,dict):items=[dict(v,name=v.get("name") or k) for k,v in items.items() if isinstance(v,dict)]
             if not isinstance(items,list):continue
+            orientation=numbered_orientation(items,book,norm)
+            if norm(book) in ("bet365","bet365nj"):
+                label="1_home" if orientation is True else "1_away" if orientation is False else "unresolved"
+                orientation_counts[label]=orientation_counts.get(label,0)+1
             for m in items:
                 if not isinstance(m,dict):continue
                 label=market_name(m)
@@ -359,9 +364,9 @@ def markets(cards, outcome_state=None, diagnostics=None):
                             quotes.append({"type":"moneyline","pick":fight["fighter_"+side]+" ML","odds":price,
                                 "probability":fight.get("win_probability_"+side),"bookmaker":book})
                     else:
-                        quotes.extend(parse_market(fight,kind,row,book,norm,a_home,provider_names))
+                        quotes.extend(parse_market(fight,kind,row,book,norm,a_home,provider_names,orientation))
         output[fight["id"]]=quotes
-    diagnostics.update(quoted_fights=sum(bool(q) for q in output.values()),quotes=sum(map(len,output.values())),observed_markets=sorted(observed),specialty_market_samples=specialty_samples)
+    diagnostics.update(quoted_fights=sum(bool(q) for q in output.values()),quotes=sum(map(len,output.values())),observed_markets=sorted(observed),specialty_market_samples=specialty_samples,numbered_label_orientation=orientation_counts)
     diagnostics["status"]="ok" if diagnostics["quotes"] else "no_quotes"
     diagnostics["market_counts"]={k:sum(q["type"]==k for rows_ in output.values() for q in rows_) for k in ("moneyline","spread","total","ko","submission","decision","distance","round")}
     if not diagnostics["quotes"] and not any(x.get("ufc_events",0) for x in diagnostics["priced_events_by_book"].values()):

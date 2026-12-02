@@ -4,7 +4,7 @@ from unittest.mock import patch
 from datetime import datetime, timezone
 from collections import Counter, defaultdict
 from providers.ufc.markets import discover_events, selected_books, selected_names, priced_events, norm, match_event, recover_events
-from providers.ufc.market_outcomes import parse_market
+from providers.ufc.market_outcomes import parse_market, numbered_orientation
 from providers.ufc.outcomes import CLASSES, project_outcomes
 
 class UFCMarketTests(unittest.TestCase):
@@ -96,6 +96,58 @@ class UFCMarketTests(unittest.TestCase):
         self.assertEqual(q[0]["probability"],.25)
         q=parse_market(fight,"fighttogothedistance",{"label":"Yes","odds":"2.5"},"FanDuel",norm,True)
         self.assertAlmostEqual(q[0]["probability"],.35)
+
+    def test_numbered_bet365_specialty_rows(self):
+        fight={"fighter_a":"Robert Bryczek","fighter_b":"Anvarbek Daniyalbekov",
+               "scheduled_rounds":3,
+               "method_probabilities":{"Anvarbek Daniyalbekov by KO/TKO":.25},
+               "outcomes":[{"side":"b","method":"KO/TKO","round":1,"half":0,"probability":.25},
+                           {"side":"a","method":"Decision","round":3,"half":1,"probability":.75}]}
+        # Schema and decimal prices from observed provider diagnostics;
+        # the ML is a test fixture, not a claim about current odds.
+        rows_=[{"label":label,"home":price} for label,price in (
+            ("By Decision or Technical Decision (1)","3.50"),
+            ("By Decision or Technical Decision (2)","3.80"),
+            ("By KO, TKO or DQ (1)","2.65"),("By KO, TKO or DQ (2)","12.00"),
+            ("By Submission (1)","21.00"),("By Submission (2)","8.00"))]
+        items=[{"name":"ML","odds":[{"home":"1.42","away":"3.05"}]},
+               {"name":"Method of Victory","odds":rows_}]
+        self.assertIs(numbered_orientation(items,"bet365 NJ",norm),True)
+        q=parse_market(fight,"methodofvictory",rows_[2],"bet365 NJ",norm,False,numbered_home=True)
+        self.assertEqual((q[0]["pick"],q[0]["odds"],q[0]["probability"]),
+                         ("Anvarbek Daniyalbekov by KO/TKO",165,.25))
+        self.assertEqual(parse_market(fight,"methodofvictory",rows_[2],"bet365 NJ",norm,False),[])
+        reversed_items=[{"name":"ML","odds":[{"home":"3.05","away":"1.42"}]},items[1]]
+        self.assertIs(numbered_orientation(reversed_items,"bet365 NJ",norm),False)
+        even=[{"name":"ML","odds":[{"home":"1.90","away":"1.90"}]},items[1]]
+        self.assertIsNone(numbered_orientation(even,"bet365 NJ",norm))
+        q=parse_market(fight,"roundbetting",{"label":"Round 1 (1)","home":"5.50"},
+                       "bet365 NJ",norm,False,numbered_home=True)
+        self.assertEqual(q[0]["pick"],"Anvarbek Daniyalbekov wins in round 1")
+        self.assertEqual(q[0]["probability"],.25)
+        q=parse_market(fight,"roundbetting",{"label":"Round 1 (Either)","home":"3.75"},
+                       "bet365 NJ",norm,False)
+        self.assertEqual(q[0]["probability"],.25)
+        self.assertEqual(parse_market(fight,"roundbetting",{"label":"Round 4 (1)","home":"5.50"},
+                                      "bet365 NJ",norm,False,numbered_home=True),[])
+
+    def test_distance_label_under_price_and_bet365_spread(self):
+        fight={"fighter_a":"A","fighter_b":"B","scheduled_rounds":3,
+               "decision_margin_distribution":{"3":1.0},
+               "outcomes":[{"side":"a","method":"KO/TKO","round":1,"half":0,"probability":.2},
+                           {"side":"b","method":"Submission","round":2,"half":0,"probability":.3},
+                           {"side":"a","method":"Decision","round":3,"half":1,"probability":.4},
+                           {"side":"b","method":"Decision","round":3,"half":1,"probability":.1}]}
+        for book in ("BetRivers","bet365 NJ"):
+            q=parse_market(fight,"fighttogothedistance",{"label":"Yes","under":"2.00"},book,norm,True)
+            self.assertEqual((q[0]["odds"],q[0]["probability"]),(100,.5))
+            q=parse_market(fight,"fighttogothedistance",{"label":"No","under":"1.76"},book,norm,True)
+            self.assertEqual(q[0]["odds"],-132)
+            self.assertEqual(q[0]["probability"],.5)
+        q=parse_market(fight,"spread",{"hdp":-3.5,"home":"1.90","away":"1.90"},"bet365 NJ",norm,True)
+        self.assertAlmostEqual(q[0]["probability"],.2)
+        self.assertAlmostEqual(q[1]["probability"],.8)
+        self.assertEqual(parse_market(fight,"fighttogothedistance",{"label":"Yes","under":"2.0","odds":"3.0"},"BetRivers",norm,True),[])
 
     def test_sparse_outcomes_require_validation(self):
         fight={"fighter_a_id":"a","fighter_b_id":"b","fighter_a":"A","fighter_b":"B",

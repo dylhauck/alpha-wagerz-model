@@ -49,6 +49,7 @@ jobs:
           print("Priced events by selected book:", diagnostics.get("priced_events_by_book"))
           print("Provider market labels:", diagnostics.get("observed_markets"))
           print("Specialty market row samples:", diagnostics.get("specialty_market_samples"))
+          print("Numbered fighter orientation:", diagnostics.get("numbered_label_orientation"))
           print("Quotes by bookmaker and market:", dict(Counter((q["bookmaker"], q["type"]) for rows in quotes.values() for q in rows)))
           print("UFC verified quote counts:", dict(Counter(q["type"] for rows in quotes.values() for q in rows)))
           if not any(quotes.values()):
