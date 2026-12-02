@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
     paths:
+      - 'providers/bookmakers.py'
+      - 'providers/nba/nba_live_markets.py'
+      - 'providers/nhl/live_markets.py'
+      - 'providers/nfl/nfl_period_markets.py'
+      - 'tests/test_five_bookmakers.py'
       - 'providers/ufc/markets.py'
       - 'providers/ufc/market_outcomes.py'
       - 'providers/ufc/test_markets.py'
@@ -25,7 +30,7 @@ jobs:
       - name: Install lightweight verification dependencies
         run: python -m pip install numpy scipy python-dotenv requests
       - name: UFC adapter regression tests
-        run: python -m unittest providers.ufc.test_markets providers.ufc.test_espn_odds
+        run: python -m unittest providers.ufc.test_markets providers.ufc.test_espn_odds tests.test_five_bookmakers
       - name: Verify live odds without publishing data
         if: always()
         env:

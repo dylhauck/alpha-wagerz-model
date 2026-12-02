@@ -26,6 +26,7 @@ def normalize_period_markets(markets):
         period=period_key(name)
         if not period:continue
         kind=name.lower()
+        if re.search(r"\b(?:3\s*[- ]?way|three\s*[- ]?way|1x2)\b",kind):continue
         if any(x in kind for x in ("player","alternate","alternative","odd/even","race to")):continue
         if "team" in kind and any(x in kind for x in ("total","points")):category="Team Total"
         elif re.search(r"\bml\b",kind) or any(x in kind for x in ("moneyline","money line","winner","to win","result")):category="Moneyline"

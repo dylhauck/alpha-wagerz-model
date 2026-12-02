@@ -108,7 +108,7 @@ def hockey_markets(markets):
     return converted
 
 
-def validate_nhl_market(market):
+def validate_nhl_market(market, period=False):
     """Reject impossible and clearly alternate NHL main lines."""
     if not isinstance(market, dict):
         return market
@@ -119,13 +119,14 @@ def validate_nhl_market(market):
         # NHL primary puck lines are +/-1.5; do not promote alternate lines.
         if (not isinstance(home, (int, float)) or
                 not isinstance(away, (int, float)) or
-                abs(abs(home) - 1.5) > 0.001 or
+                (not period and abs(abs(home) - 1.5) > 0.001) or
+                (period and (abs(home) > 5.5 or abs(home) % 1 != 0.5)) or
                 abs(home + away) > 0.001):
             market["spread"] = None
     total = market.get("total")
     if isinstance(total, dict):
         line = total.get("line")
-        if not isinstance(line, (int, float)) or not 0.5 <= line <= 15.5:
+        if not isinstance(line, (int, float)) or not 0.5 <= line <= (8.5 if period else 15.5):
             market["total"] = None
     return market
 
@@ -249,7 +250,7 @@ def build_nhl_live_markets():
                     full=merge_market(full,validate_nhl_market(parsed))
                     for label,market in partial.items():
                         label={"Q1":"1st Period","Q2":"2nd Period","Q3":"3rd Period"}.get(label,label)
-                        periods[label]=merge_market(periods.get(label),validate_nhl_market(market))
+                        periods[label]=merge_market(periods.get(label),validate_nhl_market(market, period=True))
             if any(full.get(k) for k in ("moneyline","spread","total","team_totals")) or any(any(m.get(k) for k in ("moneyline","spread","total","team_totals")) for m in periods.values()):
                 print(f"NHL {game['away']} @ {game['home']}: parsed periods {list(periods)}",flush=True)
                 output.append({"game_id":game["game_id"],"away_team":game["away"],"home_team":game["home"],

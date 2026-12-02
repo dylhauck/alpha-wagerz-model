@@ -155,7 +155,9 @@ def parse_team(book, markets):
         if not period and is_period(name):
             continue
         # ML 1Q / ML HT are the provider's canonical period winner labels.
-        base = re.sub(r'\b(?:q\s*[1-4]|[1-4]\s*q|[12]\s*h|h\s*[12]|ht)\b', '', name).strip()
+        base = re.sub(r'\b(?:q\s*[1-4]|[1-4]\s*q|[12]\s*h|h\s*[12]|ht|halftime|half time|(?:first|second|third|fourth|1st|2nd|3rd|4th|[1-4])\s*(?:quarter|qtr|half)|(?:quarter|qtr|half)\s*[1-4])\b', '', name).strip()
+        if re.search(r'\b(?:3\s*[- ]?way|three\s*[- ]?way|1x2)\b', name):
+            continue
         target = periods.setdefault(period, {'bookmaker': book, 'moneyline': None, 'spread': None, 'total': None, 'team_totals': None}) if period else result
         for row in rows(m):
             if norm(base) in ('ml', 'moneyline') or 'moneyline' in name or 'money line' in name or 'match winner' in name or '1x2' in name:
@@ -284,7 +286,7 @@ def parse_first_basket(book, markets, event_id, game_id):
         name = market_name(market)
         # The provider embeds First Basket in the generic Player Props market.
         # Also accept a standalone First Basket market if one is ever returned.
-        if 'player' not in norm(name) and 'firstbasket' not in norm(name):
+        if 'player' not in norm(name) and norm(name) not in ('firstbasket','firstmadefieldgoal'):
             continue
         for row in rows(market):
             label = str(row.get('label') or row.get('name') or '').strip()
