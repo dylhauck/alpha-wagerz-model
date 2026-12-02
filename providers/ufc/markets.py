@@ -244,6 +244,91 @@ def priced_events(key,cards,books,now,diagnostics):
     return list(all_events.values())
 
 
+UFC_MARKET_NAMES="ML,Spread,Totals,Total Rounds,Fight to Go the Distance,Method of Victory,Round Betting"
+
+def snapshot_books(payload):
+    """Normalize bookmaker containers without changing individual prices."""
+    if not isinstance(payload,dict):return {}
+    entries=payload.get("bookmakers",{})
+    if isinstance(entries,list):
+        entries={str(b.get("name") or b.get("title") or b.get("key")):b.get("markets") or b.get("odds") or []
+                 for b in entries if isinstance(b,dict)}
+    if not isinstance(entries,dict):return {}
+    result={}
+    for book,items in entries.items():
+        if isinstance(items,dict):
+            items=[dict(v,name=v.get("name") or k) for k,v in items.items() if isinstance(v,dict)]
+        if isinstance(items,list):
+            result[book]=[m for m in items if isinstance(m,dict) and list(rows(m))]
+    return result
+
+def market_families(payload):
+    families=set()
+    for items in snapshot_books(payload).values():
+        for market in items:
+            name=norm(market_name(market))
+            if name in ("ml","moneyline","matchwinner","fightwinner"):families.add("moneyline")
+            elif name in ("spread","pointspread","fightspread","handicap"):families.add("spread")
+            elif name in ("total","totals","totalrounds","overunder","roundtotal"):families.add("total")
+            elif name in ("methodofvictory","winningmethod","methodofwin","winnermethod"):families.add("method")
+            elif name in ("fightdistance","goesthedistance","fighttogothedistance"):families.add("distance")
+            elif name in ("roundbetting","winninground"):families.add("round")
+    return families
+
+def verified_snapshot(payload,eid):
+    return (isinstance(payload,dict) and payload.get("status") in (None,"pending")
+            and str(payload.get("id",payload.get("eventId","")))==str(eid))
+
+def recover_partial_snapshots(key, snapshots, eligible_ids, books, diagnostics):
+    """One filtered multi-odds pass for priced fights on the active two cards.
+
+    The initial bulk endpoint can return only core markets. Re-request the
+    exact UFC market names in at most three batches (10 events per request).
+    Use a refreshed full snapshot only if it contains all initial market
+    labels/rows and adds coverage; do not combine prices from separate
+    snapshots or assume an unlisted market is available.
+    """
+    wanted={"moneyline","spread","total","method","distance","round"}
+    missing=[eid for eid in dict.fromkeys(eligible_ids)
+             if not wanted.issubset(market_families(snapshots.get(eid)))]
+    chunks=[missing[i:i+10] for i in range(0,min(len(missing),30),10)]
+    def fetch(chunk):
+        try:
+            payload=api_get("odds/multi",{"apiKey":key,"eventIds":",".join(chunk),
+                "bookmakers":books,"markets":UFC_MARKET_NAMES})
+            if isinstance(payload,dict):payload=payload.get("data",payload.get("events",payload))
+            if isinstance(payload,dict):payload=list(payload.values())
+            if not isinstance(payload,list):return [],"invalid_response"
+            return [x for x in payload if isinstance(x,dict) and
+                    str(x.get("id",x.get("eventId",""))) in chunk],None
+        except Exception as exc:return [],safe_error(exc)
+    def inventory(payload):
+        return {(norm(book),norm(market_name(m))):sum(1 for _ in rows(m))
+                for book,items in snapshot_books(payload).items() for m in items}
+    improved=0
+    errors={}
+    reports={}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for items,error in pool.map(fetch,chunks):
+            if error:errors[error]=errors.get(error,0)+1
+            for item in items:
+                eid=str(item.get("id",item.get("eventId","")))
+                if not verified_snapshot(item,eid):continue
+                previous=snapshots.get(eid,{})
+                before,after=inventory(previous),inventory(item)
+                # Avoid replacing useful prices with a partial filtered response.
+                complete=all(after.get(k,0)>=count for k,count in before.items())
+                gained=any(count>before.get(k,0) for k,count in after.items())
+                reports[eid]={"before":sorted(market_families(previous)),
+                              "returned":sorted(market_families(item)),
+                              "accepted":bool(complete and gained)}
+                if complete and gained:
+                    snapshots[eid]=item
+                    improved+=1
+    diagnostics["partial_market_recovery"]={"requested":sum(map(len,chunks)),
+        "batches":len(chunks),"improved":improved,"errors":errors,"events":reports}
+    return snapshots
+
 def markets(cards, outcome_state=None, diagnostics=None):
     load_dotenv()
     diagnostics=diagnostics if diagnostics is not None else {}
@@ -304,7 +389,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
     retry=[eid for eid in targets if eid in priced_ids and not has_bookmakers(snapshots.get(eid))]
     diagnostics["explicit_market_retry_count"]=len(retry)
     if retry:
-        names="ML,Spread,Totals,Total Rounds,Fight to Go the Distance,Method of Victory,Round Betting"
+        names=UFC_MARKET_NAMES
         def retry_one(eid):
             try:
                 payload=unwrap(api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books,"markets":names}))
@@ -316,27 +401,30 @@ def markets(cards, outcome_state=None, diagnostics=None):
                 if has_bookmakers(item):snapshots[eid]=item
                 if error:failures[error]=failures.get(error,0)+1
         diagnostics["explicit_market_retry_errors"]=failures
+    active_fight_ids={f["id"] for card in cards[:2] for f in card["fights"] if f.get("status")=="scheduled"}
+    eligible=[eid for eid,(fight,_,__) in targets.items() if eid in priced_ids and fight["id"] in active_fight_ids]
+    recover_partial_snapshots(key,snapshots,eligible,books,diagnostics)
     diagnostics["snapshots"]=len(snapshots)
     diagnostics["snapshots_with_bookmakers"]=sum(has_bookmakers(v) for v in snapshots.values())
     output={}
     observed=set()
     specialty_samples={}
     orientation_counts={}
+    fight_market_coverage={}
     for eid,(fight,a_home,(home_name,away_name)) in targets.items():
         provider_names={"a":home_name if a_home else away_name,"b":away_name if a_home else home_name}
         raw=snapshots.get(eid,{})
         if not isinstance(raw,dict) or raw.get("status") not in (None,"pending"):continue
         if raw.get("id") is not None and str(raw["id"])!=eid:continue
-        entries=raw.get("bookmakers",{})
-        if isinstance(entries,list):
-            entries={str(b.get("name") or b.get("title") or b.get("key")):b.get("markets") or b.get("odds") or [] for b in entries if isinstance(b,dict)}
-        if not isinstance(entries,dict):continue
+        entries=snapshot_books(raw)
         quotes=[]
+        coverage={}
         for book,items in entries.items():
             if norm(book) not in {norm(b) for b in books.split(",")}:continue
-            if isinstance(items,dict):items=[dict(v,name=v.get("name") or k) for k,v in items.items() if isinstance(v,dict)]
-            if not isinstance(items,list):continue
             orientation=numbered_orientation(items,book,norm)
+            start=len(quotes)
+            coverage[book]={"market_labels":sorted({market_name(m) for m in items}),
+                "numbered_home":orientation}
             if norm(book) in ("bet365","bet365nj"):
                 label="1_home" if orientation is True else "1_away" if orientation is False else "unresolved"
                 orientation_counts[label]=orientation_counts.get(label,0)+1
@@ -365,7 +453,12 @@ def markets(cards, outcome_state=None, diagnostics=None):
                                 "probability":fight.get("win_probability_"+side),"bookmaker":book})
                     else:
                         quotes.extend(parse_market(fight,kind,row,book,norm,a_home,provider_names,orientation))
+            coverage[book]["parsed_counts"]={k:sum(q["type"]==k for q in quotes[start:])
+                for k in ("moneyline","spread","total","ko","submission","decision","distance","round")}
+        if fight["id"] in active_fight_ids:
+            fight_market_coverage[eid]={"fighter_a":fight["fighter_a"],"fighter_b":fight["fighter_b"],"books":coverage}
         output[fight["id"]]=quotes
+    diagnostics["fight_market_coverage"]=fight_market_coverage
     diagnostics.update(quoted_fights=sum(bool(q) for q in output.values()),quotes=sum(map(len,output.values())),observed_markets=sorted(observed),specialty_market_samples=specialty_samples,numbered_label_orientation=orientation_counts)
     diagnostics["status"]="ok" if diagnostics["quotes"] else "no_quotes"
     diagnostics["market_counts"]={k:sum(q["type"]==k for rows_ in output.values() for q in rows_) for k in ("moneyline","spread","total","ko","submission","decision","distance","round")}

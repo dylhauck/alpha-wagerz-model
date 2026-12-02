@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from collections import Counter, defaultdict
 from providers.ufc.markets import discover_events, selected_books, selected_names, priced_events, norm, match_event, recover_events
 from providers.ufc.market_outcomes import parse_market, numbered_orientation
+from providers.ufc.markets import recover_partial_snapshots, market_families
 from providers.ufc.outcomes import CLASSES, project_outcomes
 
 class UFCMarketTests(unittest.TestCase):
@@ -148,6 +149,24 @@ class UFCMarketTests(unittest.TestCase):
         self.assertAlmostEqual(q[0]["probability"],.2)
         self.assertAlmostEqual(q[1]["probability"],.8)
         self.assertEqual(parse_market(fight,"fighttogothedistance",{"label":"Yes","under":"2.0","odds":"3.0"},"BetRivers",norm,True),[])
+
+    @patch("providers.ufc.markets.api_get")
+    def test_partial_market_recovery_preserves_existing_quotes(self,get):
+        ml={"name":"ML","odds":[{"home":"1.5","away":"2.7"}]}
+        method={"name":"Method of Victory","odds":[{"label":"By Submission (1)","home":"5.0"}]}
+        before={"id":42,"status":"pending","bookmakers":{"bet365 NJ":[ml]}}
+        snapshots={"42":before,"43":{"id":43,"bookmakers":{"bet365 NJ":[ml]}}}
+        get.return_value=[{"id":42,"status":"pending","bookmakers":{"bet365 NJ":[ml,method]}},
+                          {"id":43,"status":"pending","bookmakers":{"bet365 NJ":[method]}},
+                          {"id":999,"bookmakers":{"bet365 NJ":[ml,method]}}]
+        diagnostics={}
+        recover_partial_snapshots("test",snapshots,["42","43"],"bet365 NJ",diagnostics)
+        self.assertEqual(market_families(snapshots["42"]),{"moneyline","method"})
+        self.assertEqual(market_families(snapshots["43"]),{"moneyline"})
+        self.assertNotIn("999",snapshots)
+        self.assertEqual(diagnostics["partial_market_recovery"]["improved"],1)
+        self.assertEqual(get.call_count,1)
+        self.assertIn("Method of Victory",get.call_args.args[1]["markets"])
 
     def test_sparse_outcomes_require_validation(self):
         fight={"fighter_a_id":"a","fighter_b_id":"b","fighter_a":"A","fighter_b":"B",
