@@ -384,6 +384,11 @@ def run_ufc_update():
         print(f"⚠️ UFC update unavailable: {exc}", flush=True)
 
 
+def run_wnba_update():
+    from providers.wnba.update import run
+    timed("WNBA data and projections", run)
+
+
 def run_full_update():
     """Run each sport in an isolated subprocess within ONE daily workflow.
 
@@ -396,7 +401,7 @@ def run_full_update():
 
     pipeline_start = perf_counter()
     print("🐺 Starting memory-safe sequential Alpha Wagerz full update...", flush=True)
-    sports = ("nba", "nfl", "nhl", "mlb", "ufc")
+    sports = ("nba", "nfl", "nhl", "mlb", "ufc", "wnba")
     results = []
     for sport in sports:
         started = perf_counter()
@@ -405,7 +410,7 @@ def run_full_update():
             completed = subprocess.run(
                 [sys.executable, "-u", "-m", "pipeline.full_update", "--sport", sport],
                 check=False,
-                timeout=360 if sport == "nhl" else 150 if sport == "ufc" else None,
+                timeout=360 if sport in ("nhl", "wnba") else 150 if sport == "ufc" else None,
             )
             code = completed.returncode
         except subprocess.TimeoutExpired:
@@ -419,7 +424,9 @@ def run_full_update():
         )
         results.append((sport, code))
 
-    failures = [sport for sport, code in results if code != 0]
+    if any(sport == "wnba" and code != 0 for sport, code in results):
+        print("WARNING: WNBA update failed; other sports continue. WNBA feed not refreshed.", flush=True)
+    failures = [sport for sport, code in results if code != 0 and sport != "wnba"]
     if failures:
         raise RuntimeError(f"Sport pipelines failed: {', '.join(failures)}")
 
@@ -459,6 +466,7 @@ if __name__ == "__main__":
             "nba": run_nba_update,
             "nhl": run_nhl_update,
             "ufc": run_ufc_update,
+            "wnba": run_wnba_update,
         }
         if sport not in runners:
             raise SystemExit(f"Unknown sport: {sport}")
@@ -466,4 +474,4 @@ if __name__ == "__main__":
     elif len(sys.argv) == 1:
         run_full_update()
     else:
-        raise SystemExit("Usage: python -m pipeline.full_update [--sport mlb|nfl|nba|nhl|ufc]")
+        raise SystemExit("Usage: python -m pipeline.full_update [--sport mlb|nfl|nba|nhl|ufc|wnba]")

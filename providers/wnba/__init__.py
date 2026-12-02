@@ -1,0 +1,1 @@
+"""League-isolated WNBA provider."""

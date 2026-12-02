@@ -227,3 +227,4 @@ __marimo__/
 .vscode/
 
 echo "data/cache/nba/player_stats_history/" >> .gitignore
+/data/cache/wnba/
