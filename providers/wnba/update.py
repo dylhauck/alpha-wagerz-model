@@ -174,9 +174,9 @@ def slates(teams):
                 if set(by_side)!={'away','home'}:continue
                 ids={side:uid(x.get('team',{}).get('id')) for side,x in by_side.items()}
                 if any(t not in teams for t in ids.values()):continue
-                gid=uid(e.get('id'));day=dt.astimezone(CENTRAL).date().isoformat();venue=c.get('venue') or {}
+                gid=uid(e.get('id'));game_day=dt.astimezone(CENTRAL).date().isoformat();venue=c.get('venue') or {}
                 if not gid:continue
-                row={'game_id':gid,'season':str(season.get('year') or dt.year),'game_type':'REG' if season_type==2 else 'POST','game_date':day,'game_datetime_utc':dt.isoformat(),'status':'scheduled','status_code':1,'venue':venue.get('fullName'),'arena':venue.get('fullName'),'is_neutral':bool(c.get('neutralSite'))}
+                row={'game_id':gid,'season':str(season.get('year') or dt.year),'game_type':'REG' if season_type==2 else 'POST','game_date':game_day,'game_datetime_utc':dt.isoformat(),'status':'scheduled','status_code':1,'venue':venue.get('fullName'),'arena':venue.get('fullName'),'is_neutral':bool(c.get('neutralSite'))}
                 for side,x in by_side.items():
                     row[side+'_team']=row[side+'_abbr']=teams[ids[side]]['abbr'];row[side+'_team_id']=ids[side]
                     row[side+'_record']=next((r.get('summary') for r in x.get('records',[]) if r.get('type')=='total' or r.get('name')=='overall'),None)
