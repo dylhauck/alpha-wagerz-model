@@ -231,31 +231,54 @@ def markets(cards, outcome_state=None, diagnostics=None):
     print(f"UFC odds matches: {len(targets)} of {sum(f.get('status')=='scheduled' for c in cards for f in c['fights'])} scheduled fights",flush=True)
     snapshots=fetch_many(targets,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books}),
         lambda ids:api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":books}),workers=3)
-    # Probe a matched event individually if a bulk response contains no
-    # bookmaker data. Do not count an empty odds response as a quote.
+    # The documented default is the books already selected on the account.
+    # Do not change account selection or purchase a different tier.
+    def unwrap(payload):
+        return payload.get("data") if isinstance(payload,dict) and isinstance(payload.get("data"),dict) else payload
     def has_bookmakers(payload):
+        payload=unwrap(payload)
         return isinstance(payload,dict) and bool(payload.get("bookmakers"))
+    snapshots={eid:unwrap(v) for eid,v in snapshots.items()}
     if targets and not any(has_bookmakers(x) for x in snapshots.values()):
-        eid=next(iter(targets))
-        try:
-            single=api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":books})
-            if isinstance(single,dict) and isinstance(single.get("data"),dict):single=single["data"]
-            diagnostics["single_event_probe"]={"event_id":eid,"response_keys":sorted(single.keys()) if isinstance(single,dict) else [],
-                "bookmaker_data":has_bookmakers(single)}
-            if has_bookmakers(single):
-                snapshots[eid]=single
-                pending=[k for k in targets if k!=eid]
-                def single_fetch(k):
-                    try:
-                        item=api_get("odds",{"apiKey":key,"eventId":k,"bookmakers":books})
-                        if isinstance(item,dict) and isinstance(item.get("data"),dict):item=item["data"]
-                        return k,item
-                    except Exception:return k,{}
-                with ThreadPoolExecutor(max_workers=4) as pool:
-                    for k,item in pool.map(single_fetch,pending):
-                        if has_bookmakers(item):snapshots[k]=item
-        except Exception as exc:
-            diagnostics["single_event_probe"]={"event_id":eid,"error":type(exc).__name__}
+        # Probe several fights on the first two cards, including main events,
+        # rather than assuming one empty prelim proves all prices unavailable.
+        near_ids=[eid for eid,(f,_,_) in targets.items() if f.get("date") in {c["date"] for c in cards[:2]}]
+        near_ids=near_ids or list(targets)
+        probes=list(dict.fromkeys([near_ids[0],near_ids[len(near_ids)//2],near_ids[-1]]))
+        diagnostics["single_event_probes"]=[]
+        def probe(eid):
+            results=[]
+            for mode in ("explicit","account_default"):
+                try:
+                    params={"apiKey":key,"eventId":eid}
+                    if mode=="explicit":params["bookmakers"]=books
+                    item=unwrap(api_get("odds",params))
+                    results.append((mode,item))
+                    if has_bookmakers(item):break
+                except Exception as exc:results.append((mode,{"error_type":type(exc).__name__}))
+            return eid,results
+        modes=set()
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for eid,results in pool.map(probe,probes):
+                for mode,item in results:
+                    diagnostics["single_event_probes"].append({"event_id":eid,"mode":mode,"response_keys":sorted(item.keys()) if isinstance(item,dict) else [],"bookmaker_data":has_bookmakers(item)})
+                    if has_bookmakers(item):
+                        snapshots[eid]=item
+                        modes.add(mode)
+        if modes:
+            remaining=[eid for eid in near_ids if not has_bookmakers(snapshots.get(eid))]
+            # Bounded current/next recovery; avoid duplicate calls for later cards.
+            mode="account_default" if "account_default" in modes else "explicit"
+            def single_fetch(eid):
+                try:
+                    params={"apiKey":key,"eventId":eid}
+                    if mode=="explicit":params["bookmakers"]=books
+                    return eid,unwrap(api_get("odds",params))
+                except Exception:return eid,{}
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for eid,item in pool.map(single_fetch,remaining):
+                    if has_bookmakers(item):snapshots[eid]=item
+    # Never accept a non-selected book when an explicit selection is configured.
     diagnostics["snapshots"]=len(snapshots)
     diagnostics["snapshots_with_bookmakers"]=sum(has_bookmakers(v) for v in snapshots.values())
     output={}
@@ -270,7 +293,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
         if not isinstance(entries,dict):continue
         quotes=[]
         for book,items in entries.items():
-            if norm(book) not in {norm(b) for b in books.split(",")}:continue
+            if os.getenv("UFC_ODDS_BOOKMAKERS","").strip() and norm(book) not in {norm(b) for b in books.split(",")}:continue
             if isinstance(items,dict):items=[dict(v,name=v.get("name") or k) for k,v in items.items() if isinstance(v,dict)]
             if not isinstance(items,list):continue
             for m in items:

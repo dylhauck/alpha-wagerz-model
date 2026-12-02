@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch, Mock
-from providers.ufc.espn_odds import find_bout, parse_espn, supplement, parse_fightcenter
+from providers.ufc.espn_odds import find_bout, find_identity, parse_espn, supplement, parse_fightcenter, supplement_methods
 
 class ESPNFallbackTests(unittest.TestCase):
     def setUp(self):
@@ -28,6 +28,28 @@ class ESPNFallbackTests(unittest.TestCase):
         self.event["competitions"][0]["competitors"][0].pop("homeAway")
         self.assertIsNone(find_bout(self.f,self.card,[self.event]))
         self.assertEqual(parse_espn(self.f,{"items":[{"provider":{"name":"Example"},"homeTeamOdds":{"moneyLine":0}}]},False,"test"),[])
+
+    def test_unoriented_pair_still_allows_totals_and_named_card_quotes(self):
+        for c in self.event["competitions"][0]["competitors"]:
+            c.pop("homeAway")
+        self.assertIsNone(find_bout(self.f,self.card,[self.event]))
+        self.assertEqual(find_identity(self.f,self.card,[self.event]),("123","456",None))
+        self.assertEqual({q["type"] for q in parse_espn(self.f,self.data,None,"test")},{"total"})
+
+    @patch("providers.ufc.espn_odds.requests.get")
+    def test_card_fallback_without_home_away_labels(self,get):
+        import json
+        for c in self.event["competitions"][0]["competitors"]:
+            c.pop("homeAway")
+        m={"id":"456","hme":{"dspNm":"Sharabutdin Magomedov","bets":{"provider":{"name":"Example sportsbook"},
+            "odds":[{"abbreviation":"ML","values":[{"odds":"-140"}]}]}},
+            "awy":{"dspNm":"Israel Adesanya","bets":{"provider":{"name":"Example sportsbook"},
+            "odds":[{"abbreviation":"ML","values":[{"odds":"+120"}]}]}}}
+        get.return_value.text="window['__espnfitt__'] = "+json.dumps({"page":{"content":{"gamepackage":{"cardSegs":[{"mtchs":[m]}]}}}})+";"
+        diagnostics={}
+        result=supplement_methods([self.card],[self.event],{},diagnostics)
+        self.assertEqual({q["pick"]:q["odds"] for q in result["fight"]},{"Israel Adesanya ML":120,"Shara Magomedov ML":-140})
+        self.assertEqual(diagnostics["espn_card_fallback"]["requested_fights"],1)
 
     def test_named_card_method_odds(self):
         self.f["method_probabilities"]={"Shara Magomedov by Submission":.1}
