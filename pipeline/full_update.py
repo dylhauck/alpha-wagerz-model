@@ -396,12 +396,17 @@ def run_full_update():
     exhausting the GitHub-hosted runner while MLB processes large Statcast
     files. Each subprocess releases memory before the next sport starts.
     """
+    import os
     import subprocess
     import sys
 
     pipeline_start = perf_counter()
     print("🐺 Starting memory-safe sequential Alpha Wagerz full update...", flush=True)
     sports = ("nba", "nfl", "nhl", "mlb", "ufc", "wnba")
+    if os.environ.get("ALPHA_WAGERZ_SKIP_MLB") == "1":
+        sports = tuple(sport for sport in sports if sport != "mlb")
+        print("WARNING: MLB skipped because Statcast restore failed; "
+              "existing MLB data is preserved. Other sports continue.", flush=True)
     results = []
     for sport in sports:
         started = perf_counter()

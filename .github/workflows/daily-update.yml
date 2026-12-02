@@ -67,6 +67,8 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Download Statcast master from R2
+        id: statcast_restore
+        continue-on-error: true
         run: |
           mkdir -p alpha-wagerz-model/data/raw/mlb/statcast
 
@@ -86,7 +88,13 @@ jobs:
           # masking configuration errors with unlimited retries.
           aws configure set default.retry_mode standard
           aws configure set default.max_attempts 4
+          # The CRT transfer client aborts slow connections at its throughput
+          # threshold. Classic supports ranged downloads with bounded retries.
+          aws configure set default.s3.preferred_transfer_client classic
+          aws configure set default.s3.max_concurrent_requests 6
+          aws configure set default.s3.multipart_chunksize 16MB
           if ! aws s3api head-object \
+            --cli-connect-timeout 30 --cli-read-timeout 120 \
             --bucket alpha-wagerz-statcast \
             --key statcast_longterm.zip \
             --endpoint-url "$R2_ENDPOINT_URL" \
@@ -95,15 +103,36 @@ jobs:
             exit 1
           fi
 
-          aws s3 cp \
-            s3://alpha-wagerz-statcast/statcast_longterm.zip \
-            /tmp/statcast_longterm.zip \
-            --endpoint-url "$R2_ENDPOINT_URL"
-
-          unzip -o /tmp/statcast_longterm.zip \
-            -d alpha-wagerz-model/data/raw/mlb/statcast
-
-          test -f alpha-wagerz-model/data/raw/mlb/statcast/statcast_longterm.csv
+          # Stage the ZIP and extracted CSV on the runner. A failed transfer
+          # or CRC check must never replace a verified master file.
+          stage="$(mktemp -d)"
+          trap 'rm -rf "$stage"' EXIT
+          restored=0
+          for attempt in 1 2; do
+            rm -f "$stage/statcast_longterm.zip" "$stage/statcast_longterm.csv"
+            echo "Statcast download attempt $attempt of 2"
+            if timeout --kill-after=15s 20m aws s3 cp \
+              s3://alpha-wagerz-statcast/statcast_longterm.zip \
+              "$stage/statcast_longterm.zip" \
+              --endpoint-url "$R2_ENDPOINT_URL" \
+              --cli-connect-timeout 30 --cli-read-timeout 120 \
+              --only-show-errors \
+              && unzip -oq "$stage/statcast_longterm.zip" statcast_longterm.csv -d "$stage" \
+              && test -s "$stage/statcast_longterm.csv"; then
+              restored=1
+              break
+            fi
+            echo "::warning::Statcast transfer or ZIP validation failed on attempt $attempt."
+            if [ "$attempt" -lt 2 ]; then
+              sleep 15
+            fi
+          done
+          if [ "$restored" -ne 1 ]; then
+            echo "::error::Statcast restore failed after two attempts; MLB will be skipped, other sports will continue."
+            exit 1
+          fi
+          mv "$stage/statcast_longterm.csv" alpha-wagerz-model/data/raw/mlb/statcast/statcast_longterm.csv
+          test -s alpha-wagerz-model/data/raw/mlb/statcast/statcast_longterm.csv
 
           # Metadata is tiny and may not exist on the first optimized run.
           if aws s3 cp \
@@ -203,6 +232,8 @@ jobs:
       - name: Run Alpha Wagerz full update
         id: full_update
         working-directory: alpha-wagerz-model
+        env:
+          ALPHA_WAGERZ_SKIP_MLB: ${{ steps.statcast_restore.outcome == 'success' && '0' || '1' }}
         run: |
           python -u -m scripts.run_full_update
 
@@ -317,7 +348,7 @@ jobs:
           fi
 
       - name: Save updated Statcast master to R2
-        if: ${{ always() && github.ref_name == 'main' && steps.full_update.outcome == 'success' }}
+        if: ${{ always() && github.ref_name == 'main' && steps.statcast_restore.outcome == 'success' && steps.full_update.outcome == 'success' }}
         continue-on-error: true
         run: |
           rm -f /tmp/statcast_longterm.zip
@@ -350,3 +381,9 @@ jobs:
           fi
 
           echo "Updated Statcast master and metadata saved to R2."
+
+      - name: Report incomplete MLB refresh after publishing other sports
+        if: ${{ always() && steps.statcast_restore.outcome == 'failure' }}
+        run: |
+          echo "::error::MLB was not refreshed because the Statcast master could not be restored. Other sports were allowed to run; check the publishing steps for their results."
+          exit 1
