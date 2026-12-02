@@ -41,7 +41,7 @@ class FiveBooks(unittest.TestCase):
         self.assertIsNone(f["moneyline"])
 
     def test_special_player_quotes(self):
-        p=parse_first_basket("Bet365",[{"name":"Player Props","odds":[{"label":"Test Player (First Basket)","hdp":0.5,"over":"6.5"}]}],1,2)
+        p=parse_first_basket("bet365 NJ",[{"name":"Player Props","odds":[{"label":"Test Player (First Basket)","hdp":0.5,"over":"6.5"}]}],1,2)
         self.assertEqual(p[0]["odds"],550)
         p=parse_shots_props([{"name":"Player Props","odds":[{"label":"Test Skater (Shots on Goal)","hdp":2.5,"over":"1.9","under":"1.9"}]}],1,"BetRivers")
         self.assertEqual(p[0]["line"],2.5)

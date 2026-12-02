@@ -18,7 +18,7 @@ jobs:
 
     env:
       ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
-      ODDS_API_IO_BOOKMAKERS: "FanDuel,DraftKings,Bet365,BetRivers,Fanatics"
+      ODDS_API_IO_BOOKMAKERS: "FanDuel,DraftKings,bet365 NJ,BetRivers,Fanatics"
       # GitHub-hosted runners often cannot reach stats.nba.com reliably.
       # Give NBA Stats requests time to respond, retrying transient failures.
       # This applies to NBA player matchup history and current-season stats.

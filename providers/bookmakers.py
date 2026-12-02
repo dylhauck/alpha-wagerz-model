@@ -4,7 +4,7 @@ Sport-specific overrides are retained for local development. No account writes.
 import os
 import re
 
-DEFAULT_BOOKS=("FanDuel","DraftKings","Bet365","BetRivers","Fanatics")
+DEFAULT_BOOKS=("FanDuel","DraftKings","bet365 NJ","BetRivers","Fanatics")
 
 def book_key(value):
     return re.sub(r"[^a-z0-9]","",str(value).lower())
