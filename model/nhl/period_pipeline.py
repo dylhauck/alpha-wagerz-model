@@ -9,6 +9,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from .build_nhl import DATA, fetch, save
+from .outcome_probabilities import period_outcome_probabilities
 
 PERIODS=("1st Period","2nd Period","3rd Period")
 CACHE=DATA/"period_score_cache.json"
@@ -104,7 +105,7 @@ def build_period_projections(history_games,slates,max_fetch=90):
                 a=team_periods[game["away"]][i]
                 h=team_periods[game["home"]][i]
                 if min(a["n"],h["n"])<1:
-                    periods[label]={"away_goals":None,"home_goals":None,"sample_games":min(a["n"],h["n"])}
+                    periods[label]={"away_goals":None,"home_goals":None,"sample_games":min(a["n"],h["n"]),"probabilities":None}
                     continue
                 # Shrink small observed samples toward a league-wide period
                 # scoring prior instead of suppressing every projection.
@@ -119,7 +120,10 @@ def build_period_projections(history_games,slates,max_fetch=90):
                 home_defense = (h["ga"] + shrink * prior) / (h["n"] + shrink)
                 away = (away_attack + home_defense) / 2
                 home = (home_attack + away_defense) / 2
-                periods[label]={"away_goals":round(away,3),"home_goals":round(home,3),"sample_games":min(a["n"],h["n"])}
+                sample_games=min(a["n"],h["n"])
+                away,home=round(away,3),round(home,3)
+                periods[label]={"away_goals":away,"home_goals":home,"sample_games":sample_games,
+                    "probabilities":period_outcome_probabilities(away,home,sample_games)}
             output.append({"game_id":game["game_id"],"away":game["away"],"home":game["home"],"periods":periods})
         save(subdir,"period_projections.json",{"model":"observed_period_scoring_baseline","games":output})
     print(f'NHL period model: {len(cache)} completed games with period linescores',flush=True)
