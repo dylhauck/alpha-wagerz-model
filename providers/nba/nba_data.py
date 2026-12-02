@@ -846,6 +846,9 @@ def build_nba_data() -> None:
     games = build_schedule()
 
     refresh_completed_scores(games)
+    # Reconcile dates before records, slates and every downstream model.
+    from providers.nba.schedule_reconcile import refresh_upcoming_schedule
+    refresh_upcoming_schedule(games, CURRENT_SEASON, datetime.now(CENTRAL).date())
     refresh_team_records(games)
 
     (
