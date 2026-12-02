@@ -1,0 +1,49 @@
+name: UFC Odds Verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'providers/ufc/markets.py'
+      - 'providers/ufc/market_outcomes.py'
+      - 'providers/ufc/test_markets.py'
+      - '.github/workflows/ufc-odds-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install lightweight verification dependencies
+        run: python -m pip install numpy scipy python-dotenv requests
+      - name: UFC adapter regression tests
+        run: python -m unittest providers.ufc.test_markets providers.ufc.test_espn_odds
+      - name: Verify live odds without publishing data
+        if: always()
+        env:
+          ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
+        run: |
+          python -u - <<'PY'
+          from providers.ufc.schedule import fetch_cards, fallback_cards
+          from providers.ufc.markets import markets
+          from collections import Counter
+          cards = fallback_cards(fetch_cards(), [])[:2]
+          if not cards:
+              raise SystemExit("No verified UFC cards for the odds check")
+          diagnostics = {}
+          quotes = markets(cards, None, diagnostics)
+          print("Selected books:", diagnostics.get("account_selected_bookmakers"))
+          print("Priced events by selected book:", diagnostics.get("priced_events_by_book"))
+          print("Provider market labels:", diagnostics.get("observed_markets"))
+          print("UFC verified quote counts:", dict(Counter(q["type"] for rows in quotes.values() for q in rows)))
+          if not any(quotes.values()):
+              raise SystemExit("No UFC odds returned by the selected bookmakers; no data was published")
+          PY
