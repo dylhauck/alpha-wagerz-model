@@ -2,7 +2,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 675961,Alika Williams,133,Athletics,ATH,SS,Shortstop,R,R
 669620,Brady Basso,133,Athletics,ATH,P,Pitcher,R,L
 667670,Brent Rooker,133,Athletics,ATH,DH,Designated Hitter,R,R
-666126,Carlos Cortes,133,Athletics,ATH,RF,Outfielder,L,S
 688297,Chris Roycroft,133,Athletics,ATH,P,Pitcher,R,R
 813833,Cole Conn,133,Athletics,ATH,C,Catcher,S,R
 687231,Darell Hernaiz,133,Athletics,ATH,SS,Shortstop,R,R
@@ -15,6 +14,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 703607,Henry Bolte,133,Athletics,ATH,CF,Outfielder,R,R
 663687,Hogan Harris,133,Athletics,ATH,P,Pitcher,R,L
 685801,Hunter Bigge,133,Athletics,ATH,P,Pitcher,R,R
+643396,Isiah Kiner-Falefa,133,Athletics,ATH,2B,Second Base,R,R
 669372,J.T. Ginn,133,Athletics,ATH,P,Pitcher,R,R
 678022,Jack Perkins,133,Athletics,ATH,P,Pitcher,R,R
 682052,Jacob Lopez,133,Athletics,ATH,P,Pitcher,L,L
@@ -53,6 +53,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 699013,Esmerlyn Valdez,134,Pittsburgh Pirates,PIT,RF,Outfielder,R,R
 681895,Evan Sisk,134,Pittsburgh Pirates,PIT,P,Pitcher,L,L
 682995,Hunter Barco,134,Pittsburgh Pirates,PIT,P,Pitcher,L,L
+676664,JP Sears,134,Pittsburgh Pirates,PIT,P,Pitcher,R,L
 694378,Jacob Gonzalez,134,Pittsburgh Pirates,PIT,SS,Shortstop,L,R
 663968,Jake Mangum,134,Pittsburgh Pirates,PIT,CF,Outfielder,S,L
 683003,Jared Jones,134,Pittsburgh Pirates,PIT,P,Pitcher,L,R
@@ -76,7 +77,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 687462,Spencer Horwitz,134,Pittsburgh Pirates,PIT,1B,First Base,L,R
 802419,Thomas Harrington,134,Pittsburgh Pirates,PIT,P,Pitcher,R,R
 694374,Tim Tawa,134,Pittsburgh Pirates,PIT,1B,First Base,R,R
-682997,Tyler Callihan,134,Pittsburgh Pirates,PIT,LF,Outfielder,L,R
 696062,Wilber Dotel,134,Pittsburgh Pirates,PIT,P,Pitcher,R,R
 670990,Yohan Ramírez,134,Pittsburgh Pirates,PIT,P,Pitcher,R,R
 699134,Bradgley Rodriguez,135,San Diego Padres,SD,P,Pitcher,R,R
@@ -93,6 +93,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 701617,Ian Koenig,135,San Diego Padres,SD,P,Pitcher,L,R
 701538,Jackson Merrill,135,San Diego Padres,SD,CF,Outfielder,L,R
 630105,Jake Cronenworth,135,San Diego Padres,SD,2B,Second Base,L,R
+680776,Jarren Duran,135,San Diego Padres,SD,LF,Outfielder,L,R
 687749,Jase Bowen,135,San Diego Padres,SD,RF,Outfielder,R,R
 669093,Jeremiah Estrada,135,San Diego Padres,SD,P,Pitcher,S,R
 666745,Jhony Brito,135,San Diego Padres,SD,P,Pitcher,R,R
@@ -161,9 +162,9 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 683627,Anthony Molina,137,San Francisco Giants,SF,P,Pitcher,R,R
 694918,Blade Tidwell,137,San Francisco Giants,SF,P,Pitcher,R,R
 815589,Bo Davidson,137,San Francisco Giants,SF,RF,Outfielder,L,R
+676454,Brendan Cellucci,137,San Francisco Giants,SF,P,Pitcher,L,L
 805811,Bryce Eldridge,137,San Francisco Giants,SF,DH,Designated Hitter,L,R
 666808,Camilo Doval,137,San Francisco Giants,SF,P,Pitcher,R,R
-693313,Carson Seymour,137,San Francisco Giants,SF,P,Pitcher,R,R
 687931,Carson Whisenhunt,137,San Francisco Giants,SF,P,Pitcher,L,L
 669477,Casey Schmitt,137,San Francisco Giants,SF,LF,Outfielder,R,R
 702885,Cesar Perdomo,137,San Francisco Giants,SF,P,Pitcher,L,L
@@ -325,9 +326,9 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 670102,Bowden Francis,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
 678218,Brandon Valenzuela,141,Toronto Blue Jays,TOR,C,Catcher,S,R
 680755,Braydon Fisher,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
-676454,Brendan Cellucci,141,Toronto Blue Jays,TOR,P,Pitcher,L,L
 663893,Brendon Little,141,Toronto Blue Jays,TOR,P,Pitcher,L,L
 703520,Brett Bateman,141,Toronto Blue Jays,TOR,CF,Outfielder,L,L
+693313,Carson Seymour,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
 689149,Chad Dallas,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
 807727,Charles McAdoo,141,Toronto Blue Jays,TOR,2B,Second Base,R,R
 664074,Cody Ponce,141,Toronto Blue Jays,TOR,P,Pitcher,R,R
@@ -520,7 +521,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 682663,Agustín Ramírez,146,Miami Marlins,MIA,DH,Designated Hitter,R,R
 677053,Andrew Nardi,146,Miami Marlins,MIA,P,Pitcher,L,L
 669622,Anthony Bender,146,Miami Marlins,MIA,P,Pitcher,R,R
-684049,Brandan Bidois,146,Miami Marlins,MIA,P,Pitcher,R,R
 681449,Brandon White,146,Miami Marlins,MIA,P,Pitcher,R,R
 806188,Cade Gibson,146,Miami Marlins,MIA,P,Pitcher,L,L
 676534,Calvin Faucher,146,Miami Marlins,MIA,P,Pitcher,R,R
@@ -533,6 +533,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 596142,Gary Sánchez,146,Miami Marlins,MIA,C,Catcher,R,R
 665052,Griffin Conine,146,Miami Marlins,MIA,RF,Outfielder,L,R
 681715,Heriberto Hernández,146,Miami Marlins,MIA,LF,Outfielder,R,R
+545121,Ildemaro Vargas,146,Miami Marlins,MIA,1B,First Base,S,R
 689476,Jace Beck,146,Miami Marlins,MIA,P,Pitcher,R,R
 667652,Jack Ralston,146,Miami Marlins,MIA,P,Pitcher,R,R
 805300,Jakob Marsee,146,Miami Marlins,MIA,CF,Outfielder,L,L
@@ -548,6 +549,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 656848,Michael Petersen,146,Miami Marlins,MIA,P,Pitcher,R,R
 672640,Otto Lopez,146,Miami Marlins,MIA,SS,Shortstop,R,R
 683357,Owen Caissie,146,Miami Marlins,MIA,RF,Outfielder,L,R
+545341,Randal Grichuk,146,Miami Marlins,MIA,DH,Designated Hitter,R,R
 702281,Robby Snelling,146,Miami Marlins,MIA,P,Pitcher,R,L
 678692,Ronny Henriquez,146,Miami Marlins,MIA,P,Pitcher,R,R
 687473,Ryan Gusto,146,Miami Marlins,MIA,P,Pitcher,R,R
@@ -583,11 +585,13 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 642528,Jonathan Loáisiga,147,New York Yankees,NYY,P,Pitcher,R,R
 665645,Kervin Castro,147,New York Yankees,NYY,P,Pitcher,R,R
 694805,Kyle Carr,147,New York Yankees,NYY,P,Pitcher,L,L
+650333,Luis Arraez,147,New York Yankees,NYY,1B,First Base,L,R
 671277,Luis García Jr.,147,New York Yankees,NYY,1B,First Base,L,R
 682617,Marco Luciano,147,New York Yankees,NYY,SS,Shortstop,R,R
 608331,Max Fried,147,New York Yankees,NYY,P,Pitcher,L,L
 680474,Max Schuemann,147,New York Yankees,NYY,LF,Outfielder,R,R
 621074,Michael Rucker,147,New York Yankees,NYY,P,Pitcher,R,R
+621112,Paul Blackburn,147,New York Yankees,NYY,P,Pitcher,R,R
 691769,Philip Abner,147,New York Yankees,NYY,P,Pitcher,L,L
 641857,Ryan McMahon,147,New York Yankees,NYY,3B,Third Base,L,R
 677960,Ryan Weathers,147,New York Yankees,NYY,P,Pitcher,R,L
@@ -615,7 +619,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 666152,David Hamilton,158,Milwaukee Brewers,MIL,3B,Third Base,L,R
 802506,Dylan O'Rae,158,Milwaukee Brewers,MIL,2B,Second Base,L,R
 669003,Garrett Mitchell,158,Milwaukee Brewers,MIL,CF,Outfielder,L,R
-668831,Garrett Stallings,158,Milwaukee Brewers,MIL,P,Pitcher,R,R
 681982,Grant Anderson,158,Milwaukee Brewers,MIL,P,Pitcher,R,R
 694192,Jackson Chourio,158,Milwaukee Brewers,MIL,LF,Outfielder,R,R
 694819,Jacob Misiorowski,158,Milwaukee Brewers,MIL,P,Pitcher,R,R
@@ -627,6 +630,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 800325,Luis Lara,158,Milwaukee Brewers,MIL,RF,Outfielder,S,R
 702726,Luke Adams,158,Milwaukee Brewers,MIL,3B,Third Base,R,R
 687783,Matthew Wood,158,Milwaukee Brewers,MIL,C,Catcher,L,R
+647336,Michael Soroka,158,Milwaukee Brewers,MIL,P,Pitcher,R,R
 682990,Quinn Priester,158,Milwaukee Brewers,MIL,P,Pitcher,R,R
 688107,Robert Gasser,158,Milwaukee Brewers,MIL,P,Pitcher,L,L
 676254,Ryan Walker,158,Milwaukee Brewers,MIL,P,Pitcher,R,R
@@ -752,6 +756,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 641933,Tyler O'Neill,110,Baltimore Orioles,BAL,RF,Outfielder,R,R
 682274,Yaramil Hiraldo,110,Baltimore Orioles,BAL,P,Pitcher,R,R
 666974,Yennier Cano,110,Baltimore Orioles,BAL,P,Pitcher,R,R
+650644,Aaron Civale,111,Boston Red Sox,BOS,P,Pitcher,R,R
 668939,Adley Rutschman,111,Boston Red Sox,BOS,C,Catcher,S,R
 687941,Alec Gamboa,111,Boston Red Sox,BOS,P,Pitcher,S,L
 655316,Andruw Monasterio,111,Boston Red Sox,BOS,SS,Shortstop,R,R
@@ -769,7 +774,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 663330,Jahmai Jones,111,Boston Red Sox,BOS,DH,Designated Hitter,R,R
 641343,Jake Bauers,111,Boston Red Sox,BOS,1B,First Base,L,L
 687562,Jake Bennett,111,Boston Red Sox,BOS,P,Pitcher,L,L
-680776,Jarren Duran,111,Boston Red Sox,BOS,LF,Outfielder,L,R
 699151,Jedixson Paez,111,Boston Red Sox,BOS,P,Pitcher,R,R
 663558,Jovani Morán,111,Boston Red Sox,BOS,P,Pitcher,L,L
 686580,Justin Slaten,111,Boston Red Sox,BOS,P,Pitcher,R,R
@@ -1007,6 +1011,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 686613,Hunter Brown,117,Houston Astros,HOU,P,Pitcher,R,R
 670623,Isaac Paredes,117,Houston Astros,HOU,3B,Third Base,R,R
 694545,Jackson Nezuh,117,Houston Astros,HOU,P,Pitcher,R,R
+676105,Jeff Criswell,117,Houston Astros,HOU,P,Pitcher,R,R
 665161,Jeremy Peña,117,Houston Astros,HOU,SS,Shortstop,R,R
 678489,Jorge Barrosa,117,Houston Astros,HOU,CF,Outfielder,S,L
 514888,Jose Altuve,117,Houston Astros,HOU,2B,Second Base,R,R
@@ -1075,6 +1080,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 605483,Blake Snell,119,Los Angeles Dodgers,LAD,P,Pitcher,L,L
 592779,Brock Stewart,119,Los Angeles Dodgers,LAD,P,Pitcher,L,R
 800537,Christian Zazueta,119,Los Angeles Dodgers,LAD,P,Pitcher,R,R
+605280,Clay Holmes,119,Los Angeles Dodgers,LAD,P,Pitcher,R,R
 687221,Dalton Rushing,119,Los Angeles Dodgers,LAD,C,Catcher,L,R
 683618,Edgardo Henriquez,119,Los Angeles Dodgers,LAD,P,Pitcher,R,R
 621242,Edwin Díaz,119,Los Angeles Dodgers,LAD,P,Pitcher,R,R
@@ -1096,7 +1102,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 605141,Mookie Betts,119,Los Angeles Dodgers,LAD,SS,Shortstop,R,R
 801434,Paul Gervase,119,Los Angeles Dodgers,LAD,P,Pitcher,R,R
 808963,Roki Sasaki,119,Los Angeles Dodgers,LAD,P,Pitcher,R,R
-691947,Ronan Kopp,119,Los Angeles Dodgers,LAD,P,Pitcher,L,L
 668904,Royce Lewis,119,Los Angeles Dodgers,LAD,1B,First Base,R,R
 678020,Seth Halvorsen,119,Los Angeles Dodgers,LAD,P,Pitcher,R,R
 660271,Shohei Ohtani,119,Los Angeles Dodgers,LAD,TWP,Two-Way Player,L,R
@@ -1148,7 +1153,6 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 672442,Yovanny Cruz,120,Washington Nationals,WSH,P,Pitcher,R,R
 805999,A.J. Ewing,121,New York Mets,NYM,CF,Outfielder,L,R
 681911,Alex Vesia,121,New York Mets,NYM,P,Pitcher,L,L
-681810,Austin Warren,121,New York Mets,NYM,P,Pitcher,R,R
 666182,Bo Bichette,121,New York Mets,NYM,3B,Third Base,R,R
 683146,Brett Baty,121,New York Mets,NYM,3B,Third Base,L,R
 701807,Carson Benge,121,New York Mets,NYM,RF,Outfielder,L,R
@@ -1180,6 +1184,7 @@ player_id,player_name,team_id,team_name,team_abbr,position,position_name,bats,th
 502671,Paul Goldschmidt,121,New York Mets,NYM,1B,First Base,R,R
 701487,Pierson Ohl,121,New York Mets,NYM,P,Pitcher,R,R
 657585,Reed Garrett,121,New York Mets,NYM,P,Pitcher,R,R
+663929,Riley Thompson,121,New York Mets,NYM,P,Pitcher,L,R
 677595,Ronny Mauricio,121,New York Mets,NYM,SS,Shortstop,S,R
 640455,Sean Manaea,121,New York Mets,NYM,P,Pitcher,R,L
 669373,Tarik Skubal,121,New York Mets,NYM,P,Pitcher,R,L
