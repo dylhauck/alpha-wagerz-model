@@ -1,0 +1,95 @@
+name: NCAA Data Bootstrap
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified NCAA feeds to website main
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - 'providers/ncaa/**'
+      - '.github/workflows/ncaa-bootstrap.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: alpha-wagerz-ncaa-bootstrap
+      cancel-in-progress: false
+    env:
+      ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
+      ODDS_API_IO_BOOKMAKERS: "FanDuel,DraftKings,bet365 NJ,BetRivers,Fanatics"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: alpha-wagerz-model
+      - uses: actions/checkout@v6
+        with:
+          repository: dylhauck/alpha-wagerz-web
+          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
+          path: alpha-wagerz-web
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pandas numpy pyarrow requests python-dotenv scipy
+      - uses: actions/cache@v4
+        with:
+          path: alpha-wagerz-model/data/cache/ncaa
+          key: ncaa-bootstrap-${{ github.run_id }}
+          restore-keys: ncaa-bootstrap-
+      - name: Regression tests
+        working-directory: alpha-wagerz-model
+        run: python -m unittest providers.ncaa.test_update
+      - name: Build NCAA basketball and football separately
+        working-directory: alpha-wagerz-model
+        run: |
+          python -u -m providers.ncaa.update basketball &
+          basketball_pid=$!
+          python -u -m providers.ncaa.update football &
+          football_pid=$!
+          basketball_exit=0
+          football_exit=0
+          wait "$basketball_pid" || basketball_exit=$?
+          wait "$football_pid" || football_exit=$?
+          test "$basketball_exit" = 0 && test "$football_exit" = 0
+      - name: Verify NCAA feed contracts
+        working-directory: alpha-wagerz-web
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for sport in ("basketball", "football"):
+              root = Path("public/data/ncaa") / sport
+              status = json.loads((root / "model_status.json").read_text())
+              assert status["league"] == "NCAA " + sport.title()
+              assert status["history_games"] > 0
+              for folder in (root, root / "next"):
+                  slate = json.loads((folder / "slate.json").read_text())
+                  projections = json.loads((folder / "betting_projections.json").read_text())
+                  assert {g["game_id"] for g in slate["games"]} == {g["game_id"] for g in projections["games"]}
+                  for game in projections["games"]:
+                      assert set(game["periods"]) <= ({"1H","2H"} if sport == "basketball" else {"Q1","Q2","Q3","Q4","1H","2H"})
+                      if game["model"]:
+                          assert abs(game["model"]["away_win_probability"] + game["model"]["home_win_probability"] - 100) < .001
+          PY
+      - name: Publish NCAA only
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == 'main'
+        working-directory: alpha-wagerz-web
+        run: |
+          git config user.name "Alpha Wagerz Automation"
+          git config user.email "actions@github.com"
+          git add public/data/ncaa/basketball public/data/ncaa/football
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish verified NCAA feeds"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 2
+          done
+          exit 1

@@ -1,0 +1,440 @@
+"""Independent men's Division I basketball / FBS football data foundation.
+
+ESPN IDs are the canonical joins. Historical scores are never used as live
+odds. The scoring model is a baseline with chronological residual validation,
+not a calibrated college betting system. No professional-league priors.
+"""
+from collections import defaultdict, deque, Counter
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+import argparse
+import json
+import math
+import os
+import re
+import statistics
+import unicodedata
+
+import pandas as pd
+import requests
+
+ROOT = Path(__file__).resolve().parents[2]
+CT = ZoneInfo("America/Chicago")
+ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
+ARCHIVE = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/"
+CONFIG = {
+    "basketball": dict(endpoint="basketball/mens-college-basketball", group=50,
+        tag="espn_mens_college_basketball_schedules", file="mbb_schedule",
+        odds_sport="basketball", league_tokens=("ncaab","ncaamb","ncaabasketball","ncaamensbasketball","menscollegebasketball","collegebasketball"),
+        periods={"1H":(0,), "2H":(1,)}, history_days=35, window=25),
+    "football": dict(endpoint="football/college-football", group=80,
+        tag="cfb_schedules", file="cfb_schedules", odds_sport="american-football",
+        league_tokens=("ncaaf","ncaafootball","collegefootball","ncaafbs"),
+        periods={"Q1":(0,), "Q2":(1,), "Q3":(2,), "Q4":(3,), "1H":(0,1), "2H":(2,3)},
+        history_days=105, window=12),
+}
+
+def now():
+    return datetime.now(CT)
+
+def norm(v):
+    return "".join(c for c in unicodedata.normalize("NFKD",str(v or "")).casefold() if c.isalnum())
+
+def uid(v):
+    try:
+        n=float(v)
+        return str(int(n)) if math.isfinite(n) and n.is_integer() and n>0 else ""
+    except (TypeError,ValueError):
+        return ""
+
+def number(v):
+    try:
+        n=float(v)
+        return n if math.isfinite(n) else None
+    except (TypeError,ValueError):
+        return None
+
+def save(path,obj):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    tmp=path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj,ensure_ascii=False,allow_nan=False,indent=2)+"\n",encoding="utf-8")
+    tmp.replace(path)
+
+def fetch(cfg,endpoint,params=None):
+    r=requests.get(ESPN+cfg["endpoint"]+"/"+endpoint,params=params,
+        timeout=(4,10),headers={"Accept":"application/json","User-Agent":"AlphaWagerz/1.0"})
+    r.raise_for_status()
+    return r.json()
+
+def date_for(value):
+    try:
+        d=datetime.fromisoformat(str(value).replace("Z","+00:00"))
+        return d.astimezone(CT) if d.tzinfo else None
+    except (TypeError,ValueError):
+        return None
+
+def season_for(sport,day):
+    return day.year+int(day.month>=8) if sport=="basketball" else day.year-int(day.month<3)
+
+def parse_lines(value):
+    if isinstance(value,list):
+        values=[number(x.get("value") if isinstance(x,dict) else x) for x in value]
+    elif isinstance(value,str) and re.fullmatch(r"\s*[\[\(]?\s*\d+(?:\s*[,;|]\s*\d+)*\s*[\]\)]?\s*",value):
+        values=[float(v) for v in re.findall(r"\d+",value)]
+    else:
+        return []
+    return [int(v) for v in values] if values and all(v is not None and v>=0 and v.is_integer() for v in values) else []
+
+def period_scores(cfg,away,home,ascore,hscore):
+    a,h=parse_lines(away),parse_lines(home)
+    n=2 if cfg["group"]==50 else 4
+    if len(a)!=len(h) or len(a)<n or sum(a)!=ascore or sum(h)!=hscore:
+        return {}
+    # Regulation only; do not roll overtime into second half.
+    return {k:[sum(a[i] for i in indices),sum(h[i] for i in indices)] for k,indices in cfg["periods"].items()}
+
+def archive(sport,year,cache):
+    cfg=CONFIG[sport]
+    name=f'{cfg["file"]}_{year}.parquet'
+    path=cache/name
+    cache.mkdir(parents=True,exist_ok=True)
+    if not path.exists() or (year>=season_for(sport,now().date()) and now().timestamp()-path.stat().st_mtime>18*3600):
+        tmp=path.with_suffix(".tmp")
+        try:
+            with requests.get(f'{ARCHIVE}{cfg["tag"]}/{name}',stream=True,timeout=(5,30)) as response:
+                response.raise_for_status()
+                with tmp.open("wb") as f:
+                    for chunk in response.iter_content(1024*1024):f.write(chunk)
+            frame=pd.read_parquet(tmp)
+            if not {"game_id","away_id","home_id"}.issubset(frame.columns) or frame.empty:
+                raise ValueError("Unexpected archive schema")
+            tmp.replace(path)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            if not path.exists():raise
+    frame=pd.read_parquet(path)
+    out=[]
+    for row in frame.to_dict("records"):
+        if sport=="basketball":
+            if row.get("status_type_name")!="STATUS_FINAL" or not bool(row.get("status_type_completed")):continue
+            if row.get("away_non_div1_team") is True:continue
+            if number(row.get("season_type")) not in (2,3):continue
+            a,h=number(row.get("away_score")),number(row.get("home_score"))
+            day=str(row.get("game_date"))[:10]
+            lines=period_scores(cfg,row.get("away_linescores"),row.get("home_linescores"),a,h)
+        else:
+            if row.get("status")!="STATUS_FINAL" or not bool(row.get("completed")) or row.get("fbs_game") is not True:continue
+            if number(row.get("season_type_id")) not in (2,3):continue
+            a,h=number(row.get("away_points")),number(row.get("home_points"))
+            dt=date_for(row.get("start_date"))
+            day=dt.date().isoformat() if dt else ""
+            lines={}
+        gid,ai,hi=uid(row.get("game_id")),uid(row.get("away_id")),uid(row.get("home_id"))
+        if not gid or not ai or not hi or ai==hi or a is None or h is None or min(a,h)<0 or a==h:continue
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",day) or day>=now().date().isoformat():continue
+        out.append({"id":gid,"date":day,"season":year,"away":ai,"home":hi,"neutral":row.get("neutral_site") is True,
+                    "scores":{"Full Game":[a,h],**lines}})
+    return out
+
+def scoreboard(sport,day,cache):
+    cfg=CONFIG[sport]
+    p=cache/f"scoreboard-{day.isoformat()}.json"
+    past=day<now().date()-timedelta(days=2)
+    if past and p.exists():
+        raw=json.loads(p.read_text(encoding="utf-8"))
+    else:
+        raw=fetch(cfg,"scoreboard",{"dates":day.strftime("%Y%m%d"),"groups":cfg["group"],"limit":1000})
+        if not isinstance(raw.get("events"),list) or len(raw["events"])>=1000:
+            raise ValueError("Incomplete ESPN scoreboard")
+        # Do not permanently cache games that have not actually finished.
+        if past and all(e.get("status",{}).get("type",{}).get("state")=="post" for e in raw["events"]):
+            save(p,raw)
+    return raw["events"]
+
+def event_record(sport,e,teams):
+    cfg=CONFIG[sport]
+    comps=e.get("competitions",[])
+    if len(comps)!=1:return None
+    c=comps[0];st=c.get("status",{}).get("type",{})
+    dt=date_for(c.get("date",e.get("date")))
+    season=number(e.get("season",{}).get("year"))
+    typ=number(e.get("season",{}).get("type"))
+    if dt is None or season is None or typ not in (2,3):return None
+    by={x.get("homeAway"):x for x in c.get("competitors",[])}
+    if set(by)!={"away","home"}:return None
+    gid=uid(e.get("id"));ids={}
+    for side,x in by.items():
+        t=x.get("team") or {};tid=uid(t.get("id"))
+        if not tid or not t.get("displayName"):return None
+        ids[side]=tid
+        if t.get("isNational"):return None
+        teams[tid]={"id":tid,"abbr":str(t.get("abbreviation") or tid).upper(),
+            "name":t["displayName"],"logo":t.get("logo") or next((l.get("href") for l in t.get("logos",[]) if l.get("href")),None),
+            "aliases":[v for v in (t.get("displayName"),t.get("shortDisplayName"),t.get("location"),
+                         (str(t.get("location",""))+" "+str(t.get("name",""))).strip()) if v]}
+    if not gid or ids["away"]==ids["home"]:return None
+    day=dt.date().isoformat()
+    row={"game_id":gid,"game_date":day,"game_datetime_utc":dt.astimezone(timezone.utc).isoformat(),
+        "season":str(int(season)),"status":"scheduled","status_code":1,"is_neutral":c.get("neutralSite") is True,
+        "venue":(c.get("venue") or {}).get("fullName"),"time_tbd":bool(c.get("timeValid") is False or e.get("timeValid") is False)}
+    for side,x in by.items():
+        row[side+"_team_id"]=ids[side]
+        row[side+"_record"]=next((r.get("summary") for r in x.get("records",[]) if r.get("type")=="total" or r.get("name")=="overall"),None)
+    if st.get("name")=="STATUS_FINAL" and st.get("completed") is True and day<now().date().isoformat():
+        a,h=number(by["away"].get("score")),number(by["home"].get("score"))
+        if a is None or h is None or min(a,h)<0 or a==h:return None
+        return {"id":gid,"date":day,"season":int(season),"away":ids["away"],"home":ids["home"],
+            "neutral":row["is_neutral"],"scores":{"Full Game":[a,h],**period_scores(cfg,by["away"].get("linescores"),by["home"].get("linescores"),a,h)}}
+    if st.get("state")=="pre" and not any(v in str(st.get("name","")).lower() for v in ("cancel","postpon","suspend")) and dt>=now():
+        return row
+    return None
+
+def team_directory(cfg):
+    data=fetch(cfg,"teams",{"limit":1000,"groups":cfg["group"]})
+    teams={}
+    for s in data.get("sports",[]):
+        for league in s.get("leagues",[]):
+            for entry in league.get("teams",[]):
+                t=entry.get("team",{});tid=uid(t.get("id"))
+                if not tid or not t.get("displayName"):continue
+                teams[tid]={"id":tid,"abbr":str(t.get("abbreviation") or tid).upper(),"name":t["displayName"],
+                    "logo":next((x.get("href") for x in t.get("logos",[]) if x.get("href")),None),
+                    "aliases":[v for v in (t.get("displayName"),t.get("shortDisplayName"),t.get("location"),
+                        (str(t.get("location",""))+" "+str(t.get("name",""))).strip()) if v]}
+    if len(teams)<100:raise ValueError("Incomplete college team directory")
+    return teams
+
+def collect(sport,cache,teams):
+    today=now().date();cfg=CONFIG[sport]
+    history={};upcoming={};errors=[]
+    dates=[today+timedelta(days=i) for i in range(-cfg["history_days"],15)]
+    def get(day):
+        try:return day,scoreboard(sport,day,cache),None
+        except Exception as e:return day,[],type(e).__name__
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for day,events,error in pool.map(get,dates):
+            if error:
+                errors.append((day.isoformat(),error))
+                if day>=today:raise RuntimeError("Unverified future schedule "+day.isoformat())
+            for e in events:
+                row=event_record(sport,e,teams)
+                if not row:continue
+                if "scores" in row:history[row["id"]]=row
+                elif row["game_date"]>=today.isoformat():upcoming[row["game_id"]]=row
+    # Display abbreviation collisions must not become team identity collisions.
+    counts=Counter(t["abbr"] for t in teams.values())
+    for tid,t in teams.items():
+        if counts[t["abbr"]]>1:t["abbr"]+=f"-{tid}"
+    for row in upcoming.values():
+        for side in ("away","home"):
+            t=teams[row[side+"_team_id"]]
+            row[side+"_team"]=row[side+"_abbr"]=t["abbr"]
+    ordered=sorted(upcoming.values(),key=lambda x:x["game_datetime_utc"])
+    days=sorted({g["game_date"] for g in ordered})[:2]
+    return history,[[g for g in ordered if g["game_date"]==d] for d in (days+[None,None])[:2]],errors
+
+def train(sport,games):
+    """Predict before observing each date; estimate residual dispersion on prior games.
+
+    Rolling team scoring and opposing defense; no NFL/NBA constants.
+    Previous-season observations decay via the bounded history window.
+    """
+    window=CONFIG[sport]["window"]
+    league=defaultdict(list);hist=defaultdict(lambda:defaultdict(lambda:deque(maxlen=window)))
+    errors=defaultdict(list)
+    def predict(a,h,p,neutral):
+        l=league[p];ar=hist[p][a];hr=hist[p][h]
+        if len(l)<50 or min(len(ar),len(hr))<5:return None
+        mu=statistics.mean((x[0]+x[1])/2 for x in l)
+        home=[x[1]-x[0] for x in l if not x[2]]
+        adv=statistics.mean(home) if home and not neutral else 0
+        def adj(rows,i):return (sum(x[i] for x in rows)+5*mu)/(len(rows)+5)
+        return max(0,(adj(ar,0)+adj(hr,1))/2-adv/2),max(0,(adj(hr,0)+adj(ar,1))/2+adv/2)
+    by_day=defaultdict(list)
+    for g in games:by_day[g["date"]].append(g)
+    for day in sorted(by_day):
+        updates=[]
+        for g in by_day[day]:
+            a,h=g["away"],g["home"]
+            for p,(av,hv) in g["scores"].items():
+                pre=predict(a,h,p,g["neutral"])
+                if pre:errors[p].append((hv-av-(pre[1]-pre[0]),hv+av-sum(pre)))
+                updates.append((a,h,p,av,hv,g["neutral"]))
+        for a,h,p,av,hv,neutral in updates:
+            hist[p][a].append((av,hv));hist[p][h].append((hv,av));league[p].append((av,hv,neutral))
+    def forecast(a,h,p,neutral=False):
+        f=predict(a,h,p,neutral);err=errors[p]
+        if not f or len(err)<50:return None
+        ms=statistics.stdev(x[0] for x in err);ts=statistics.stdev(x[1] for x in err)
+        if min(ms,ts)<=0:return None
+        av,hv=f; margin=hv-av
+        prob=.5*(1+math.erf(margin/(ms*math.sqrt(2))))
+        return {"away_score":round(av,2),"home_score":round(hv,2),"projected_total":round(av+hv,2),
+            "home_margin":round(margin,2),"away_margin":round(-margin,2),
+            "home_win_probability":round(100*prob,5),"away_win_probability":round(100*(1-prob),5),
+            "margin_sd":ms,"total_sd":ts,"validation_samples":len(err),
+            "sample_games":min(len(hist[p][a]),len(hist[p][h]))}
+    return forecast,{p:{"residual_samples":len(e),"margin_rmse":math.sqrt(statistics.mean(x[0]**2 for x in e)),
+        "total_rmse":math.sqrt(statistics.mean(x[1]**2 for x in e))} for p,e in errors.items() if e}
+
+def college_league(cfg,event):
+    lg=event.get("league") or {}
+    vals=[lg.get("slug"),lg.get("name")] if isinstance(lg,dict) else [lg]
+    for v in vals:
+        n=norm(v)
+        if "women" in n or "womens" in n or "ncaaw" in n:continue
+        if n in {"ncaa","usancaa"} or any(n==t or n=="usa"+t or n=="unitedstates"+t for t in cfg["league_tokens"]):
+            return True
+    return False
+
+def market_rows(sport,games,teams):
+    from providers.bookmakers import configured_books
+    from providers.nba import nba_live_markets as shared
+    from providers.odds_bulk import fetch_many
+    from providers.ufc.markets import event_participants,event_stamp,snapshot_books
+    cfg=CONFIG[sport];key=os.getenv("ODDS_API_IO_KEY")
+    if not key or not games:return [],{"status":"no_key_or_games"}
+    books=configured_books()
+    # Exact identity + local date, never use NCAA abbreviations as aliases.
+    aliases=defaultdict(set)
+    for tid,t in teams.items():
+        for v in [t["name"],*t["aliases"]]:
+            if norm(v):aliases[norm(v)].add(tid)
+    try:
+        events=shared.api_get("events",{"apiKey":key,"sport":cfg["odds_sport"],"status":"pending",
+            "from":now().astimezone(timezone.utc).isoformat(),
+            "to":(datetime.fromisoformat(games[-1]["game_datetime_utc"])+timedelta(days=1)).isoformat(),"limit":1000})
+        if isinstance(events,dict):events=events.get("events",events.get("data",[]))
+        if not isinstance(events,list):raise ValueError("Invalid events")
+        index=defaultdict(set)
+        for e in events:
+            if not isinstance(e,dict) or not college_league(cfg,e):continue
+            h,a=event_participants(e);dt=event_stamp(e);eid=e.get("id") or e.get("eventId")
+            ah,aa=aliases[norm(h)],aliases[norm(a)]
+            if dt and eid and len(ah)==len(aa)==1:
+                index[(next(iter(aa)),next(iter(ah)),dt.astimezone(CT).date().isoformat())].add(str(eid))
+        targets={}
+        for g in games:
+            matches=index[(g["away_team_id"],g["home_team_id"],g["game_date"])]
+            if len(matches)==1:targets[next(iter(matches))]=g
+        snapshots=fetch_many(targets,lambda eid:shared.api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":",".join(books)}),
+            lambda ids:shared.api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":",".join(books)}),workers=3)
+        rows=[]
+        for eid,g in targets.items():
+            item=snapshots.get(eid,{})
+            if not isinstance(item,dict) or str(item.get("id",item.get("eventId","")))!=eid or item.get("status") not in (None,"pending"):continue
+            row={"game_id":g["game_id"],"away_team":g["away_team"],"home_team":g["home_team"],"full_game":{},"periods":{}}
+            for book,items in snapshot_books(item).items():
+                if norm(book) not in {norm(b) for b in books}:continue
+                full,periods=shared.parse_team(book,items)
+                row["full_game"]=shared.merge_market(row["full_game"],full)
+                for p,m in periods.items():
+                    if p in cfg["periods"]:row["periods"][p]=shared.merge_market(row["periods"].get(p),m)
+            rows.append(row)
+        return rows,{"status":"ok","matched":len(targets),"market_games":len(rows)}
+    except Exception as e:
+        return [],{"status":"provider_error","error":type(e).__name__}
+
+def injury_feed(cfg,teams):
+    try:
+        groups=fetch(cfg,"injuries",{"limit":1000})["injuries"]
+        if not isinstance(groups,list):raise ValueError("Invalid injury response")
+        result=[]
+        for group in groups:
+            tid=uid((group.get("team") or {}).get("id") or group.get("id"))
+            if tid not in teams:
+                if group.get("injuries"):raise ValueError("Unknown injury team")
+                continue
+            for x in group.get("injuries",[]):
+                a=x.get("athlete") or {};name=a.get("displayName") or a.get("fullName");status=x.get("status")
+                if name and isinstance(status,str):
+                    result.append({"player_id":uid(a.get("id")),"player_name":name,"team":teams[tid]["abbr"],
+                        "status":status,"detail":x.get("longComment") or x.get("shortComment"),
+                        "position":(a.get("position") or {}).get("abbreviation"),"source":"ESPN college"})
+        return result,"provider_reported"
+    except Exception:
+        return [],"unavailable"
+
+def run(sport):
+    cfg=CONFIG[sport];cache=ROOT/"data/cache/ncaa"/sport
+    teams=team_directory(cfg)
+    recent,slates,failures=collect(sport,cache,teams)
+    year=season_for(sport,now().date())
+    historical={};archive_errors={}
+    for y in (year-1,year):
+        try:
+            for g in archive(sport,y,cache):historical[g["id"]]=g
+        except Exception as e:archive_errors[str(y)]=type(e).__name__
+    for gid,g in recent.items():
+        if gid in historical:
+            g={**g,"scores":{**historical[gid]["scores"],**g["scores"]}}
+        historical[gid]=g
+    if not historical:raise RuntimeError("No verified college history")
+    forecast,validation=train(sport,list(historical.values()))
+    markets,coverage=market_rows(sport,[g for slate in slates for g in slate],teams)
+    injuries,status=injury_feed(cfg,teams)
+    team_stats=[]
+    for tid,t in teams.items():
+        blocks={}
+        for label,y in (("current_season",year),("last_season",year-1)):
+            scores=[]
+            for g in historical.values():
+                if g["season"]!=y or tid not in (g["away"],g["home"]):continue
+                a,h=g["scores"]["Full Game"];scores.append((a,h) if g["away"]==tid else (h,a))
+            n=len(scores);w=sum(a>b for a,b in scores)
+            blocks[label]={"season":str(y),"games":n,"record":{"wins":w,"losses":n-w,"win_pct":w/n if n else None},
+                "per_game":{"pts":statistics.mean(a for a,b in scores),"pts_allowed":statistics.mean(b for a,b in scores),
+                            "point_diff":statistics.mean(a-b for a,b in scores)} if n else {}}
+        team_stats.append({"team":t["abbr"],"team_name":t["name"],"team_id":tid,**blocks})
+    stamp=datetime.now(timezone.utc).isoformat()
+    meta={"generated_at":stamp,"league":"NCAA "+sport.title(),"current_season":str(year),"last_season":str(year-1),
+          "model_version":"college-scoring-baseline-v1","calibrated":False}
+    feeds={"teams.json":[{k:v for k,v in t.items() if k!="aliases"} for t in teams.values()],
+        "team_stats.json":{**meta,"teams":team_stats},"model_status.json":{**meta,"history_games":len(historical),
+        "archive_errors":archive_errors,"historical_scoreboard_errors":failures,"score_model":validation,"market_coverage":coverage,
+        "injury_status":status,"slate_games":[len(x) for x in slates]}}
+    for i,slate in enumerate(slates):
+        prefix="next/" if i else ""
+        sm={**meta,"slate_date":slate[0]["game_date"] if slate else None,"game_count":len(slate)}
+        ids={g["game_id"] for g in slate}
+        mrows=[r for r in markets if r["game_id"] in ids]
+        projections=[];nfl_projections=[];nfl_periods=[];nfl_markets=[]
+        for g in slate:
+            a,h=g["away_team_id"],g["home_team_id"]
+            model=forecast(a,h,"Full Game",g["is_neutral"])
+            if model:model["projected_winner"]=g["home_team"] if model["home_margin"]>=0 else g["away_team"]
+            periods={k:v for k in cfg["periods"] if (v:=forecast(a,h,k,g["is_neutral"])) is not None}
+            projections.append({**g,"model":model or {},"periods":periods})
+            if model:
+                nfl_projections.append({**g,"projected_score":{"away":model["away_score"],"home":model["home_score"]},
+                    "projected_total":model["projected_total"],"expected_margin":model["home_margin"],
+                    "projected_margin":model["home_margin"],"away_win_probability":model["away_win_probability"]/100,
+                    "home_win_probability":model["home_win_probability"]/100,"margin_sd":model["margin_sd"],"total_sd":model["total_sd"]})
+            nfl_periods.append({"game_id":g["game_id"],"away":g["away_team"],"home":g["home_team"],
+                "periods":{("1st Half" if k=="1H" else "2nd Half" if k=="2H" else k):
+                    {"away_points":v["away_score"],"home_points":v["home_score"],"away_win_probability":v["away_win_probability"]/100,
+                     "home_win_probability":v["home_win_probability"]/100,"sample_games":v["sample_games"]} for k,v in periods.items()}})
+        for r in mrows:
+            f=r["full_game"];sp=f.get("spread") or {};tot=f.get("total") or {}
+            nfl_markets.append({"game_id":r["game_id"],"away_team":r["away_team"],"home_team":r["home_team"],
+                "moneyline":f.get("moneyline"),"spread":{"away":sp.get("away_line"),"home":sp.get("home_line"),
+                "away_price":sp.get("away_odds"),"home_price":sp.get("home_odds")},"game_total":tot.get("line"),
+                "game_total_prices":{"over":tot.get("over_odds"),"under":tot.get("under_odds")},"team_totals":f.get("team_totals"),
+                "source":{"provider":"Odds-API.io","sportsbook":f.get("bookmaker")}})
+        files={"slate.json":{"games":slate},"betting_projections.json":{"games":projections},"team_projections.json":{"games":projections},
+            "live_team_markets.json":{"games":mrows},"injuries.json":{"injuries":injuries,"status":status,"games":slate},
+            "game_projections.json":{"games":nfl_projections},"period_projections.json":{"games":nfl_periods},
+            "period_markets.json":{"games":mrows},"market.json":{"games":nfl_markets}}
+        for name,payload in files.items():feeds[prefix+name]={**sm,**payload}
+    # Validate all JSON before writing, and publish only this sport's files.
+    for v in feeds.values():json.dumps(v,allow_nan=False)
+    for root in (ROOT/"data/processed/ncaa"/sport,ROOT.parent/"alpha-wagerz-web/public/data/ncaa"/sport):
+        for name,payload in feeds.items():save(root/name,payload)
+    print("NCAA",sport,"published",feeds["model_status.json"],flush=True)
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("sport",choices=CONFIG)
+    run(parser.parse_args().sport)
