@@ -89,7 +89,7 @@ def archive(kind,year,refresh):
     return frame
 
 
-def load_history(year):
+def load_history(year, kinds=('player','team','pbp')):
     # 2002 is the earliest published ESPN player-box archive. All recent
     # active WNBA players can be aggregated over the available career span.
     # A missing completed season must not silently turn into career zeros.
@@ -99,12 +99,12 @@ def load_history(year):
         except RuntimeError:
             if y==year:return kind,y,pd.DataFrame()
             raise
-    tasks=[('player',y) for y in range(2002,year+1)]+[(k,y) for k in ('team','pbp') for y in range(year-3,year+1)]
+    tasks=[(k,y) for k in kinds for y in range(2002 if k=='player' else year-3,year+1)]
     out=defaultdict(list)
     with ThreadPoolExecutor(max_workers=6) as pool:
         for kind,y,df in pool.map(get,tasks):
             if not df.empty:out[kind].append(df)
-    if any(not out[k] for k in ('player','team','pbp')):raise RuntimeError('Insufficient WNBA archive data')
+    if any(not out[k] for k in kinds):raise RuntimeError('Insufficient WNBA archive data')
     return {k:pd.concat(v,ignore_index=True) for k,v in out.items()}
 
 
@@ -146,34 +146,44 @@ def teams_and_rosters():
 
 def slates(teams):
     today=datetime.now(CENTRAL).date();games={}
-    # Two nonempty dates from real ESPN schedule, no fabricated offseason games.
-    for span in (45,180,370):
-        raw=fetch('scoreboard',{'dates':today.strftime('%Y%m%d')+'-'+(today+timedelta(days=span)).strftime('%Y%m%d'),'limit':1000})
-        if not isinstance(raw.get('events'),list):raise ValueError('Invalid WNBA schedule response')
-        for e in raw['events']:
-            season=e.get('season',{});season_type=season.get('type')
-            if str(season_type) not in ('2','3'):continue
-            season_type=int(season_type)
-            comps=e.get('competitions',[])
-            if len(comps)!=1:continue
-            c=comps[0];st=c.get('status',{}).get('type',{})
-            if st.get('state')!='pre' or any(w in str(st.get('name','')).lower() for w in ('cancel','postpon','suspend')):continue
-            try:dt=datetime.fromisoformat(c.get('date',e.get('date')).replace('Z','+00:00'))
-            except (ValueError,AttributeError,TypeError):continue
-            if not dt.tzinfo or dt<datetime.now(timezone.utc):continue
-            by_side={x.get('homeAway'):x for x in c.get('competitors',[])}
-            if set(by_side)!={'away','home'}:continue
-            ids={side:uid(x.get('team',{}).get('id')) for side,x in by_side.items()}
-            if any(t not in teams for t in ids.values()):continue
-            gid=uid(e.get('id'));day=dt.astimezone(CENTRAL).date().isoformat();venue=c.get('venue') or {}
-            if not gid:continue
-            row={'game_id':gid,'season':str(season.get('year') or dt.year),'game_type':'REG' if season_type==2 else 'POST','game_date':day,'game_datetime_utc':dt.isoformat(),'status':'scheduled','status_code':1,'venue':venue.get('fullName'),'arena':venue.get('fullName'),'is_neutral':bool(c.get('neutralSite'))}
-            for side,x in by_side.items():
-                row[side+'_team']=row[side+'_abbr']=teams[ids[side]]['abbr'];row[side+'_team_id']=ids[side]
-                row[side+'_record']=next((r.get('summary') for r in x.get('records',[]) if r.get('type')=='total' or r.get('name')=='overall'),None)
-            games[gid]=row
+    # ESPN rejects date ranges (HTTP 400). Query individual days in bounded
+    # batches. Do not scan hundreds of offseason dates or project months ahead.
+    days=[]; failed=[]
+    def daily(day):
+        try:
+            raw=fetch('scoreboard',{'dates':day.strftime('%Y%m%d'),'limit':100})
+            if not isinstance(raw.get('events'),list):raise ValueError('Invalid WNBA schedule response')
+            return day,raw['events']
+        except (requests.RequestException,ValueError,TypeError):return day,None
+    for offset in (0,7):
+        with ThreadPoolExecutor(max_workers=7) as pool: batches=list(pool.map(daily,[today+timedelta(days=i) for i in range(offset,offset+7)]))
+        for day,events in batches:
+            if events is None:failed.append(day.isoformat());continue
+            for e in events:
+                season=e.get('season',{});season_type=season.get('type')
+                if str(season_type) not in ('2','3'):continue
+                season_type=int(season_type)
+                comps=e.get('competitions',[])
+                if len(comps)!=1:continue
+                c=comps[0];st=c.get('status',{}).get('type',{})
+                if st.get('state')!='pre' or any(w in str(st.get('name','')).lower() for w in ('cancel','postpon','suspend')):continue
+                try:dt=datetime.fromisoformat(c.get('date',e.get('date')).replace('Z','+00:00'))
+                except (ValueError,AttributeError,TypeError):continue
+                if not dt.tzinfo or dt<datetime.now(timezone.utc) or dt.astimezone(CENTRAL).date()!=day:continue
+                by_side={x.get('homeAway'):x for x in c.get('competitors',[])}
+                if set(by_side)!={'away','home'}:continue
+                ids={side:uid(x.get('team',{}).get('id')) for side,x in by_side.items()}
+                if any(t not in teams for t in ids.values()):continue
+                gid=uid(e.get('id'));day=dt.astimezone(CENTRAL).date().isoformat();venue=c.get('venue') or {}
+                if not gid:continue
+                row={'game_id':gid,'season':str(season.get('year') or dt.year),'game_type':'REG' if season_type==2 else 'POST','game_date':day,'game_datetime_utc':dt.isoformat(),'status':'scheduled','status_code':1,'venue':venue.get('fullName'),'arena':venue.get('fullName'),'is_neutral':bool(c.get('neutralSite'))}
+                for side,x in by_side.items():
+                    row[side+'_team']=row[side+'_abbr']=teams[ids[side]]['abbr'];row[side+'_team_id']=ids[side]
+                    row[side+'_record']=next((r.get('summary') for r in x.get('records',[]) if r.get('type')=='total' or r.get('name')=='overall'),None)
+                games[gid]=row
         days=sorted({g['game_date'] for g in games.values()})
         if len(days)>=2:break
+    if failed:raise RuntimeError('WNBA schedule verification failed for '+','.join(failed))
     return [[g for g in sorted(games.values(),key=lambda x:x['game_datetime_utc']) if g['game_date']==d] for d in (days+[None,None])[:2]]
 
 
@@ -455,30 +465,72 @@ def live_markets(games,teams,roster):
     return team_rows,props,baskets,{'status':'ok' if any(any(v for k,v in r['full_game'].items() if k!='bookmaker') for r in team_rows) or props or baskets else 'no_quotes','events':len(events),'matched':len(targets),'snapshots':len(snapshots),'player_props':len(props),'first_basket_quotes':len(baskets)}
 
 
+def historical_directory(roster, players, teams, year):
+    """Keep actual recent season participants visible even when offseason rosters
+    are empty. Historical identities are never treated as verified live rosters."""
+    directory={str(p['player_id']):{**p,'roster_source':'ESPN current roster'} for p in roster}
+    recent=players[players.season.ge(year-1)].sort_values(['season','game_date','game_id'])
+    for _,row in recent.drop_duplicates('athlete_id',keep='last').iterrows():
+        pid=row['athlete_id'];tid=row['team_id'];name=row.get('athlete_display_name')
+        if pid in directory or tid not in teams or not isinstance(name,str) or not name.strip():continue
+        def field(key):
+            v=row.get(key)
+            return str(v) if pd.notna(v) else ''
+        pos=field('athlete_position_abbreviation')
+        directory[pid]={'player_id':int(pid),'player_name':name,'team_id':tid,
+                        'team':teams[tid]['abbr'],'team_name':teams[tid]['name'],
+                        'position':pos or 'N/A','position_group':pos or 'N/A',
+                        'number':field('athlete_jersey'),'roster_source':'Most recent regular-season appearance',
+                        'last_played_season':int(row['season'])}
+    return list(directory.values())
+
+
 def run():
     load_dotenv();year=datetime.now(CENTRAL).year
-    teams,roster,verified=teams_and_rosters();slate_rows=slates(teams);injury_rows,injury_ok=injuries(teams)
-    sources=load_history(year);players=prepare_players(sources['player'])
+    teams,roster,verified=teams_and_rosters()
+    # Historical tables are independent of schedule, injury and market services.
+    sources=load_history(year,('player','team'));players=prepare_players(sources['player'])
     if players[players.season.eq(year)].empty:year=int(players.season.max())
-    player_rows,groups=player_directory(roster,players,year)
+    directory=historical_directory(roster,players,teams,year)
+    player_rows,groups=player_directory(directory,players,year)
     team_rows,team_frame=team_stats(teams,sources['team'],year,players)
-    # No partial directory overwrites: fail instead of silently deleting
-    # existing players when several team-roster endpoints are unavailable.
-    if set(teams)!=verified:raise RuntimeError(f'WNBA current roster incomplete ({len(verified)}/{len(teams)} teams); existing feed retained')
-    periods=period_games(sources['pbp'],team_frame)
-    forecast,validation=train_scores(team_frame,periods)
-    opening,last_lineup,history_count=first_history(sources['pbp'][sources['pbp'].game_id.isin(periods)],players)
+    if not any(p['current_season']['games'] for p in player_rows) or not any(t['current_season']['games'] for t in team_rows):
+        raise RuntimeError('WNBA historical tables contain no observed current-season games')
+    meta={'generated_at':now_iso(),'league':'WNBA','current_season':str(year),'last_season':str(year-1),'season_type':'Regular Season','history_source':'SportsDataverse ESPN WNBA archive','career_archive_start':2002}
+    common={'teams.json':list(teams.values()),'players.json':{**meta,'players':directory},'player_stats.json':{**meta,'players':player_rows,'player_count':len(player_rows),'verified_roster_teams':len(verified)},'team_stats.json':{**meta,'teams':team_rows,'completed_games':{'current':int(team_frame[team_frame.season.eq(year)].game_id.nunique()),'last':int(team_frame[team_frame.season.eq(year-1)].game_id.nunique())}}}
+    for payload in common.values():json.dumps(payload,allow_nan=False)
+    for destination in (DATA,WEB):
+        for file,payload in common.items():save(destination/file,payload)
+    print(f'WNBA historical tables published: {len(player_rows)} players, {len(team_rows)} teams, season {year}',flush=True)
+    try:slate_rows=slates(teams)
+    except (requests.RequestException,ValueError,RuntimeError) as exc:
+        print(f'WARNING: WNBA schedule unavailable; preserving existing slate feeds: {exc}',flush=True)
+        return
+    injury_rows,injury_ok=injuries(teams)
     all_games=[g for slate in slate_rows for g in slate]
+    periods={};validation={};opening={};last_lineup={};history_count=0
+    forecast=lambda *_:None
+    if all_games:
+        try:
+            pbp=load_history(datetime.now(CENTRAL).year,('pbp',))['pbp']
+            periods=period_games(pbp,team_frame)
+            forecast,validation=train_scores(team_frame,periods)
+            opening,last_lineup,history_count=first_history(pbp[pbp.game_id.isin(periods)],players)
+        except Exception as exc:
+            print(f'WARNING: WNBA game model unavailable; preserving prior projection feeds: {type(exc).__name__}: {exc}',flush=True)
+            for i,slate in enumerate(slate_rows):
+                folder=Path('next') if i else Path('.')
+                sm={**meta,'slate_type':'current' if i==0 else 'next','slate_date':slate[0]['game_date'] if slate else None,'game_count':len(slate),'schedule_status':'ok'}
+                for destination in (DATA,WEB):save(destination/folder/'slate.json',{**sm,'games':slate})
+            return
     try:markets,props,baskets,coverage=live_markets(all_games,teams,roster)
     except Exception as exc:
         markets,props,baskets,coverage=[],[],[],{'status':'provider_error','error':type(exc).__name__}
-    meta={'generated_at':now_iso(),'league':'WNBA','current_season':str(year),'last_season':str(year-1),'season_type':'Regular Season','history_source':'SportsDataverse ESPN WNBA archive','career_archive_start':2002}
-    common={'teams.json':list(teams.values()),'players.json':{**meta,'players':roster},'player_stats.json':{**meta,'players':player_rows,'player_count':len(player_rows)},'team_stats.json':{**meta,'teams':team_rows,'completed_games':{'current':int(team_frame[team_frame.season.eq(year)].game_id.nunique()),'last':int(team_frame[team_frame.season.eq(year-1)].game_id.nunique())}}}
-    feeds={Path(k):v for k,v in common.items()}
+    feeds={}
     for i,slate in enumerate(slate_rows):
         outputs=[game_products(g,roster,groups,year,forecast,injury_rows,injury_ok,verified,opening,last_lineup,history_count) for g in slate]
         forecasts=[x[0] for x in outputs];matchups=[x[1] for x in outputs];first=[x[2] for x in outputs];ids={g['game_id'] for g in slate}
-        sm={**meta,'slate_type':'current' if i==0 else 'next','slate_date':slate[0]['game_date'] if slate else None,'game_count':len(slate)}
+        sm={**meta,'slate_type':'current' if i==0 else 'next','slate_date':slate[0]['game_date'] if slate else None,'game_count':len(slate),'schedule_status':'ok'}
         folder=Path('next') if i else Path('.')
         products={'slate.json':{**sm,'games':slate},'betting_projections.json':{**sm,'games':forecasts,'model_version':'wnba-scoring-v1'},'team_projections.json':{**sm,'games':forecasts,'period_methodology':'WNBA score-reconciled historical quarters, WNBA empirical forecast residuals'},'player_matchups.json':{**sm,'games':matchups},'first_basket.json':{**sm,'games':first},'injuries.json':{**sm,'source':'ESPN WNBA','status':'ok' if injury_ok else 'unavailable','injuries':injury_rows,'injury_count':len(injury_rows),'games':slate},'live_team_markets.json':{**sm,'games':[r for r in markets if str(r['game_id']) in ids]},'player_prop_markets.json':{**sm,'props':[r for r in props if str(r['game_id']) in ids]},'first_basket_markets.json':{**sm,'props':[r for r in baskets if str(r['game_id']) in ids]}}
         for filename,payload in products.items():feeds[folder/filename]=payload

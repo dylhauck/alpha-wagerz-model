@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pandas as pd
 from providers.wnba.update import (FIELDS, CENTRAL, prepare_players, stats_block,
     player_directory, period_games, train_scores, first_history, game_products,
-    team_stats, slates)
+    team_stats, slates, historical_directory)
 
 
 def player_row(game_id, pid, team, opponent, year, points, starter=True, dnp=False):
@@ -58,6 +58,19 @@ class WNBATests(unittest.TestCase):
     def test_empty_offseason_not_fake_slate(self,get):
         get.return_value={'events':[]}
         self.assertEqual(slates({}),[[],[]])
+    @patch('providers.wnba.update.fetch')
+    def test_scoreboard_uses_single_dates(self,get):
+        get.return_value={'events':[]}
+        self.assertEqual(slates({}),[[],[]])
+        self.assertTrue(all(len(c.args[1]['dates'])==8 for c in get.call_args_list))
+    def test_historical_directory_survives_empty_roster(self):
+        row=player_row(1,123,10,20,2026,10)
+        row.update(athlete_display_name='Synthetic Player',athlete_position_abbreviation='G')
+        players=prepare_players(pd.DataFrame([row]))
+        directory=historical_directory([],players,{'10':{'abbr':'TST','name':'Synthetic Team'}},2026)
+        self.assertEqual(directory[0]['player_id'],123)
+        self.assertEqual(directory[0]['roster_source'],'Most recent regular-season appearance')
+        self.assertEqual(player_directory(directory,players,2026)[0][0]['current_season']['games'],1)
     def test_first_basket_no_unverified_roster_or_injury(self):
         d=datetime.now(CENTRAL).date().isoformat()
         g={'game_id':'1','game_date':d,'away_team_id':'10','home_team_id':'20','away_team':'A','home_team':'B'}
