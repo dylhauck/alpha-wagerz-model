@@ -286,6 +286,15 @@ def college_league(cfg,event):
     for v in vals:
         n=norm(v)
         if "women" in n or "womens" in n or "ncaaw" in n:continue
+        if cfg["odds_sport"]=="american-football" and n in {
+            "usacollege","usaconferenceusachampionship","usasunbeltconferencechampionship",
+            "usapac12conferencechampionship","usabig12conferencechampionship",
+            "usamountainwestconferencechampionship","usaatlanticcoastconferencechampionship",
+            "usamidamericanconferencechampionship","usasoutheasternconferencechampionship",
+            "usaamericanconferencechampionship","usabigtenconferencechampionship"}:
+            # FBS conference championships use separate observed provider league slugs.
+            # The subsequent exact ESPN-team/date join is still mandatory.
+            return True
         if n in {"ncaa","usancaa"} or any(n==t or n=="usa"+t or n=="unitedstates"+t for t in cfg["league_tokens"]):
             return True
     return False
