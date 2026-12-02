@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch, Mock
-from providers.ufc.espn_odds import find_bout, find_identity, parse_espn, supplement, parse_fightcenter, supplement_methods
+from providers.ufc.espn_odds import find_bout, find_identity, parse_espn, supplement, parse_fightcenter, supplement_methods, parse_props
 
 class ESPNFallbackTests(unittest.TestCase):
     def setUp(self):
@@ -50,6 +50,30 @@ class ESPNFallbackTests(unittest.TestCase):
         result=supplement_methods([self.card],[self.event],{},diagnostics)
         self.assertEqual({q["pick"]:q["odds"] for q in result["fight"]},{"Israel Adesanya ML":120,"Shara Magomedov ML":-140})
         self.assertEqual(diagnostics["espn_card_fallback"]["requested_fights"],1)
+
+    def test_combat_order_not_array_position(self):
+        people=self.event["competitions"][0]["competitors"]
+        for c in people:c.pop("homeAway")
+        people[0]["order"]=2
+        people[1]["order"]=1
+        people.reverse()
+        self.assertEqual(find_identity(self.f,self.card,[self.event]),("123","456",False))
+
+    def test_named_prop_and_explicit_odds_identity(self):
+        self.f["method_probabilities"]={"Shara Magomedov by Submission":.1}
+        props={"items":[{"athlete":{"$ref":"https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/athletes/123?lang=en"},
+                         "type":{"name":"Win by Submission"},"odds":{"american":500}},
+                        {"athlete":{"id":"999"},"type":{"name":"Win by Submission"},"odds":{"american":600}},
+                        {"athlete":{"id":"123"},"type":{"name":"KO/TKO/DQ"},"odds":{"american":220}}]}
+        q=parse_props(self.f,props,"DraftKings",{"123":"b"},"test")
+        self.assertEqual(len(q),1)
+        self.assertEqual(q[0]["pick"],"Shara Magomedov by Submission")
+        self.assertEqual(q[0]["odds"],500)
+        self.data["items"][0]["homeTeamOdds"]["athlete"]={"id":"123"}
+        self.data["items"][0]["awayTeamOdds"]["athlete"]={"id":"456"}
+        result=parse_espn(self.f,self.data,None,"test",{"123":"b","456":"a"})
+        self.assertEqual({r["pick"]:r["odds"] for r in result if r["type"]=="moneyline"},
+                         {"Israel Adesanya ML":120,"Shara Magomedov ML":-140})
 
     def test_named_card_method_odds(self):
         self.f["method_probabilities"]={"Shara Magomedov by Submission":.1}
