@@ -320,6 +320,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
     diagnostics["snapshots_with_bookmakers"]=sum(has_bookmakers(v) for v in snapshots.values())
     output={}
     observed=set()
+    specialty_samples={}
     for eid,(fight,a_home,(home_name,away_name)) in targets.items():
         provider_names={"a":home_name if a_home else away_name,"b":away_name if a_home else home_name}
         raw=snapshots.get(eid,{})
@@ -340,6 +341,17 @@ def markets(cards, outcome_state=None, diagnostics=None):
                 observed.add(label)
                 kind=norm(label)
                 for row in rows(m):
+                    if kind in ("methodofvictory","roundbetting","fighttogothedistance"):
+                        # Bounded, public market-only data for identifying the
+                        # exact provider row schema; never include request URLs or keys.
+                        sample_key=book+" | "+label
+                        examples=specialty_samples.setdefault(sample_key,[])
+                        if len(examples)<8:
+                            sample={k:v for k,v in row.items() if k in
+                                    ("label","name","selection","hdp","odds","price","home","away","yes","no","over","under")
+                                    and isinstance(v,(str,int,float,type(None)))}
+                            sample["row_keys"]=sorted(row)
+                            if sample not in examples:examples.append(sample)
                     if kind in ("ml","moneyline","matchwinner","fightwinner"):
                         h,a=american(row.get("home")),american(row.get("away"))
                         if h is None or a is None or american(row.get("draw")) is not None:continue
@@ -349,7 +361,7 @@ def markets(cards, outcome_state=None, diagnostics=None):
                     else:
                         quotes.extend(parse_market(fight,kind,row,book,norm,a_home,provider_names))
         output[fight["id"]]=quotes
-    diagnostics.update(quoted_fights=sum(bool(q) for q in output.values()),quotes=sum(map(len,output.values())),observed_markets=sorted(observed))
+    diagnostics.update(quoted_fights=sum(bool(q) for q in output.values()),quotes=sum(map(len,output.values())),observed_markets=sorted(observed),specialty_market_samples=specialty_samples)
     diagnostics["status"]="ok" if diagnostics["quotes"] else "no_quotes"
     diagnostics["market_counts"]={k:sum(q["type"]==k for rows_ in output.values() for q in rows_) for k in ("moneyline","spread","total","ko","submission","decision","distance","round")}
     if not diagnostics["quotes"] and not any(x.get("ufc_events",0) for x in diagnostics["priced_events_by_book"].values()):
