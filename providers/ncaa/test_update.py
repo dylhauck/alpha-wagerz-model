@@ -1,6 +1,7 @@
 import unittest
 from providers.ncaa.update import CONFIG, college_league, period_scores, season_for, train
 from datetime import date
+from providers.ncaa.ats import parse_table, match_records
 
 class CollegeTests(unittest.TestCase):
     def test_periods(self):
@@ -21,4 +22,23 @@ class CollegeTests(unittest.TestCase):
         forecast,status=train("basketball",[])
         self.assertIsNone(forecast("1","2","1H"))
         self.assertEqual(status,{})
+    def test_ats_table(self):
+        header="<h1>NCAA Basketball Team ATS Trends - All Games, 2026-2027</h1><table><tr><th>Team</th><th>ATS Record</th><th>Cover %</th></tr>"
+        rows="".join(f"<tr><td>School {i}</td><td>5-3-1</td><td>62.5%</td></tr>" for i in range(101))
+        html=header+rows+"<tr><td>Invalid</td><td>5-3-1</td><td>90.0%</td></tr></table>"
+        result=parse_table(html,2027)
+        self.assertEqual(len(result),101)
+        self.assertEqual(result["School 0"]["games_with_line"],9)
+        self.assertEqual(result["School 0"]["ats_pct"],62.5)
+        with self.assertRaises(ValueError):parse_table(html,2026)
+
+    def test_ats_identity_join(self):
+        teams={"1":{"name":"Texas State Bobcats","aliases":["Texas State"]},
+               "2":{"name":"Texas Longhorns","aliases":["Texas"]},
+               "3":{"name":"Miami Hurricanes","aliases":["Miami"]},
+               "4":{"name":"Miami RedHawks","aliases":["Miami"]}}
+        records={"Texas St":{"wins":5},"Texas":{"wins":4},"Miami":{"wins":9},"Unknown":{"wins":1}}
+        mapped,unmatched=match_records(records,teams,set(teams))
+        self.assertEqual(mapped,{"1":{"wins":5},"2":{"wins":4}})
+        self.assertEqual(unmatched,["Miami","Unknown"])
 if __name__=="__main__":unittest.main()
