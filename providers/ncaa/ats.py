@@ -1,4 +1,4 @@
-"""Season-specific reported men's college basketball ATS records.
+"""Season-specific reported men's college basketball and football ATS records.
 
 Use the public all-games aggregate table rather than reconstructing spreads
 from scores, or downloading a season of play-by-play. Never fuzzy-match schools.
@@ -14,6 +14,7 @@ import unicodedata
 import requests
 
 URL = "https://www.teamrankings.com/ncb/trends/ats_trends/"
+FOOTBALL_URL = "https://www.teamrankings.com/ncf/trends/ats_trends/"
 SOURCE = "TeamRankings (all games with reported spread)"
 # Explicit provider spellings for schools whose short names are not the
 # ESPN location. Do not use guessed partial string matches.
@@ -42,6 +43,11 @@ ALIASES = {
     "CS Fullerton": ("Cal State Fullerton", "Cal State Fullerton Titans"),
     "CS Bakersfield": ("Cal State Bakersfield", "Cal State Bakersfield Roadrunners"),
     "Penn": ("Pennsylvania", "Pennsylvania Quakers"),
+    "Georgia So": ("Georgia Southern", "Georgia Southern Eagles"),
+    "J Madison": ("James Madison", "James Madison Dukes"),
+    "Middle Tenn": ("Middle Tennessee", "Middle Tennessee Blue Raiders"),
+    "Florida Intl": ("Florida International", "Florida International Panthers"),
+    "Southern Miss": ("Southern Mississippi", "Southern Miss Golden Eagles"),
 }
 
 def norm(value):
@@ -73,11 +79,20 @@ class ATSTable(HTMLParser):
         elif tag=="table" and self.table is not None:
             self.tables.append(self.table);self.table=None
 
-def parse_table(html, year):
+def parse_table(html, year, sport="basketball"):
     parser=ATSTable();parser.feed(html)
     heading=norm(" ".join(parser.heading))
-    if norm(f"{year-1}-{year}") not in heading or "allgames" not in heading or "atstrends" not in heading:
-        raise ValueError("Unexpected ATS season or filter")
+    if sport=="football":
+        # Football uses the starting calendar year, unlike basketball.
+        expected=norm(f"College Football Team ATS Trends - All Games, {year}")
+        valid=heading==expected
+    elif sport=="basketball":
+        valid=("basketball" in heading and norm(f"{year-1}-{year}") in heading
+               and "allgames" in heading and "atstrends" in heading)
+    else:
+        raise ValueError("Unsupported ATS sport")
+    if not valid:
+        raise ValueError("Unexpected ATS sport, season or filter")
     candidates=[rows for rows in parser.tables if rows and
                 {"team","atsrecord","cover"}.issubset({norm(x) for x in rows[0]})]
     if len(candidates)!=1:raise ValueError("ATS table missing or ambiguous")
@@ -89,7 +104,7 @@ def parse_table(html, year):
         name=row[name_idx];match=re.fullmatch(r"(\d+)\s*-\s*(\d+)\s*-\s*(\d+)",row[rec_idx])
         if not name or not match:continue
         wins,losses,pushes=map(int,match.groups());n=wins+losses+pushes
-        if not n or n>50:continue
+        if not n or n>(20 if sport=="football" else 50):continue
         pct=100*wins/(wins+losses) if wins+losses else None
         if pct is not None:
             shown=re.fullmatch(r"(\d+(?:\.\d+)?)%",row[pct_idx])
@@ -127,13 +142,13 @@ def match_records(records, teams, eligible):
         else:unmatched.extend(name for name,_ in values)
     return mapped,sorted(unmatched)
 
-def load_ats(year, cache, teams, historical):
+def load_ats(year, cache, teams, historical, sport="basketball"):
     cache.mkdir(parents=True,exist_ok=True)
     eligible=defaultdict(set)
     for game in historical.values():
         eligible[game["season"]].update((game["away"],game["home"]))
     def get(season):
-        path=cache/f"ats-teamrankings-{season}.json"
+        path=cache/(f"ats-teamrankings-football-{season}.json" if sport=="football" else f"ats-teamrankings-{season}.json")
         saved=None
         try:
             saved=json.loads(path.read_text(encoding="utf-8"))
@@ -142,10 +157,12 @@ def load_ats(year, cache, teams, historical):
         status="cached"
         if not saved or season==year:
             try:
-                response=requests.get(URL,params={"range":f"yearly_{season-1}_{season}"},
+                url=FOOTBALL_URL if sport=="football" else URL
+                season_range=f"yearly_{season}" if sport=="football" else f"yearly_{season-1}_{season}"
+                response=requests.get(url,params={"range":season_range},
                     headers={"User-Agent":"AlphaWagerz/1.0","Accept":"text/html"},timeout=(4,8))
                 response.raise_for_status()
-                records=parse_table(response.text,season)
+                records=parse_table(response.text,season,sport)
                 saved={"season":season,"as_of":datetime.now(timezone.utc).isoformat(),"records":records}
                 tmp=path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(saved,allow_nan=False),encoding="utf-8");tmp.replace(path)

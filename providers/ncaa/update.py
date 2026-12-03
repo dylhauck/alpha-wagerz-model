@@ -367,10 +367,8 @@ def run(sport):
     markets,coverage=market_rows(sport,[g for slate in slates for g in slate],teams)
     from providers.ncaa.injuries import load_injuries
     injuries,status,injury_coverage=load_injuries(sport,cfg,teams,slates)
-    ats_by_year,ats_diagnostics={},{}
-    if sport=="basketball":
-        from providers.ncaa.ats import load_ats
-        ats_by_year,ats_diagnostics=load_ats(year,cache,teams,historical)
+    from providers.ncaa.ats import load_ats
+    ats_by_year,ats_diagnostics=load_ats(year,cache,teams,historical,sport=sport)
     team_stats=[]
     for tid,t in teams.items():
         blocks={}
@@ -383,7 +381,7 @@ def run(sport):
             blocks[label]={"season":str(y),"games":n,"record":{"wins":w,"losses":n-w,"win_pct":w/n if n else None},
                 "per_game":{"pts":statistics.mean(a for a,b in scores),"pts_allowed":statistics.mean(b for a,b in scores),
                             "point_diff":statistics.mean(a-b for a,b in scores)} if n else {}}
-            if sport=="basketball":blocks[label]["ats"]=ats_by_year.get(y,{}).get(tid)
+            blocks[label]["ats"]=ats_by_year.get(y,{}).get(tid)
         team_stats.append({"team":t["abbr"],"team_name":t["name"],"team_id":tid,**blocks})
     stamp=datetime.now(timezone.utc).isoformat()
     meta={"generated_at":stamp,"league":"NCAA "+sport.title(),"current_season":str(year),"last_season":str(year-1),
@@ -392,9 +390,8 @@ def run(sport):
         "team_stats.json":{**meta,"teams":team_stats},"model_status.json":{**meta,"history_games":len(historical),
         "archive_errors":archive_errors,"historical_scoreboard_errors":failures,"score_model":validation,"market_coverage":coverage,
         "injury_status":status,"injury_coverage":injury_coverage,"slate_games":[len(x) for x in slates]}}
-    if sport=="basketball":
-        feeds["model_status.json"]["ats_coverage"]=ats_diagnostics
-        feeds["team_stats.json"]["ats_coverage"]=ats_diagnostics
+    feeds["model_status.json"]["ats_coverage"]=ats_diagnostics
+    feeds["team_stats.json"]["ats_coverage"]=ats_diagnostics
     from providers.ncaa.players import load_player_stats
     player_data=load_player_stats(sport,year,cache,historical,teams)
     feeds["player_stats.json"]={**meta,**player_data}

@@ -32,6 +32,19 @@ class CollegeTests(unittest.TestCase):
         self.assertEqual(result["School 0"]["ats_pct"],62.5)
         with self.assertRaises(ValueError):parse_table(html,2026)
 
+    def test_football_ats_season_and_sport(self):
+        header="<h1>College Football Team ATS Trends - All Games, 2025</h1><table><tr><th>Team</th><th>ATS Record</th><th>Cover %</th></tr>"
+        rows="".join(f"<tr><td>School {i}</td><td>7-4-1</td><td>63.6%</td></tr>" for i in range(101))
+        html=header+rows+"</table>"
+        result=parse_table(html,2025,"football")
+        self.assertEqual(len(result),101)
+        self.assertEqual(result["School 0"]["record"],"7-4-1")
+        self.assertEqual(result["School 0"]["ats_pct"],63.64)
+        for year,sport in ((2026,"football"),(2025,"basketball")):
+            with self.assertRaises(ValueError):parse_table(html,year,sport)
+        with self.assertRaises(ValueError):
+            parse_table(html.replace("All Games","As Favorite"),2025,"football")
+
     def test_ats_identity_join(self):
         teams={"1":{"name":"Texas State Bobcats","aliases":["Texas State"]},
                "2":{"name":"Texas Longhorns","aliases":["Texas"]},
