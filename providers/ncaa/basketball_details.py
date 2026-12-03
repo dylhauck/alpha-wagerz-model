@@ -106,6 +106,12 @@ def matchup_rows(game,year,logs,historical,rosters,teams,owners,available_season
                 if not g or g["date"]>=game["game_date"]:continue
                 if appearance["team_id"]!=opp and {appearance["team_id"],opp}=={g["away"],g["home"]}:
                     matches.append(appearance)
+            # Season averages include all recorded opponents and follow the player
+            # across transfers; exclude games on or after the scheduled game date.
+            season_average=box_split([x for x in all_logs if x["season"]==year and x["date"]<game["game_date"]])
+            season_average["coverage_complete"]=year in available_seasons
+            if not season_average["coverage_complete"] and not season_average["games"]:
+                season_average["games"]=None
             current=box_split([x for x in matches if x["season"]==year])
             prior=box_split([x for x in matches if x["season"]==year-1])
             combined=box_split(matches)
@@ -114,7 +120,7 @@ def matchup_rows(game,year,logs,historical,rosters,teams,owners,available_season
                 if not split["coverage_complete"] and not split["games"]:split["games"]=None
             rows.append({"player_id":int(pid),"player_name":r["name"],"team":teams[tid]["abbr"],
                          "opponent":teams[opp]["abbr"],"position":current_position(r.get("position"),all_logs),
-                         "splits":{"current_season":current,"last_season":prior,"last_2_seasons":combined}})
+                         "splits":{"current_season":current,"last_season":prior,"last_2_seasons":combined,"season_averages":season_average}})
         out[side+"_players"]=sorted(rows,key=lambda r:(-(r["splits"]["last_2_seasons"]["games"] or 0),r["player_name"]))
     return out
 

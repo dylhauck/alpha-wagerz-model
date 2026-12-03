@@ -176,4 +176,24 @@ class CollegeTests(unittest.TestCase):
         self.assertAlmostEqual(sum(p["probability"] for p in models[0]["players"])+models[0]["other_player_probability"],100,places=3)
         blocked=[{"team_id":"1","player_name":"Player 101","status":"Out"}]
         self.assertEqual(build_basketball([[game]],2027,logs,historical,roster,teams,blocked,openings,[2026,2027])[1][0]["status"],"unavailable")
+    def test_basketball_season_averages_are_not_opponent_history(self):
+        from providers.ncaa.basketball_details import matchup_rows
+        teams={"1":{"abbr":"ONE"},"2":{"abbr":"TWO"},"3":{"abbr":"THREE"}}
+        rosters={"1":{"101":{"name":"Test Player","position":"G"},"102":{"name":"New Player","position":"F"}},"2":{}}
+        owners={"101":{"1"},"102":{"1"}}
+        game={"game_id":"99","game_date":"2026-12-03","away_team_id":"1","home_team_id":"2","away_team":"ONE","home_team":"TWO"}
+        history={"10":{"date":"2026-11-01","away":"1","home":"3"},"11":{"date":"2026-11-02","away":"1","home":"3"},"12":{"date":"2026-12-04","away":"1","home":"3"}}
+        logs={"101":{gid:{"date":g["date"],"season":2027,"team_id":"1","stats":{"min":20,"pts":pts,"fgm":fgm,"fga":fga}} for (gid,g),(pts,fgm,fga) in zip(history.items(),[(10,3,6),(20,5,14),(99,30,40)])}}
+        rows=matchup_rows(game,2027,logs,history,rosters,teams,owners,[2026,2027])["away_players"]
+        player=next(r for r in rows if r["player_id"]==101)["splits"]
+        self.assertEqual(player["current_season"]["games"],0)
+        self.assertEqual(player["season_averages"]["games"],2)
+        self.assertEqual(player["season_averages"]["pts_per_game"],15)
+        self.assertEqual(player["season_averages"]["fg_pct"],.4)
+        self.assertIsNone(player["season_averages"]["ft_pct"])
+        newcomer=next(r for r in rows if r["player_id"]==102)["splits"]["season_averages"]
+        self.assertEqual(newcomer["games"],0)
+        self.assertIsNone(newcomer["pts_per_game"])
+        unavailable=matchup_rows(game,2027,{},history,rosters,teams,owners,[2026])["away_players"]
+        self.assertTrue(all(r["splits"]["season_averages"]["games"] is None for r in unavailable))
 if __name__=="__main__":unittest.main()
