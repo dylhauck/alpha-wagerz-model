@@ -108,4 +108,19 @@ class CollegeTests(unittest.TestCase):
         bad={"10":{"season":2026,"away":"1","home":"2","scores":{"Full Game":[18,10]}}}
         self.assertEqual(attach_linescores(bad,pd.DataFrame(rows),2026),0)
         self.assertNotIn("Q1",bad["10"]["scores"])
+    def test_public_availability(self):
+        from providers.ncaa.availability import kickoff_links,parse_kickoff,parse_basketball
+        teams={"1":{"name":"One Owls","abbr":"ONE","aliases":["One"]},"2":{"name":"Two Bears","abbr":"TWO","aliases":["Two"]}}
+        g={"game_id":"10","game_date":"2026-12-04","away_team_id":"1","home_team_id":"2"}
+        links=kickoff_links('<a href="/games/2026-12-04-one-at-two/">game</a><a href="/games/2026-12-05-one-at-two/">wrong date</a>',[[g]],teams)
+        self.assertEqual(len(links),1)
+        html='<p>latest official report (Initial) posted Wed Dec 2, 5:10 PM PT</p><p>Source: official conference availability report</p><h3>One 1 Out</h3><table><tr><th>Player</th><th>Pos</th><th>Status</th></tr><tr><td>Test Player #5</td><td>RB</td><td>Out</td></tr></table><h2>Unofficial Injury Notes</h2><table><tr><th>Player</th><th>Pos</th><th>Status</th></tr><tr><td>Other Player</td><td>RB</td><td>Out</td></tr></table>'
+        rows=parse_kickoff(html,g,teams,date(2026,12,3),links[0][0])
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["player_name"],"Test Player")
+        self.assertEqual(rows[0]["team_id"],"1")
+        bb='<h3>One Owls</h3><table><tr><th>Player</th><th>Status</th><th>Injury</th><th>Updated</th></tr><tr><td>Test Player<span>G</span></td><td>Out</td><td>Knee</td><td>Dec 2</td></tr></table>'
+        records,_=parse_basketball(bb,teams,date(2026,12,3))
+        self.assertEqual(records[0]["player_name"],"Test Player")
+        self.assertEqual(records[0]["position"],"G")
 if __name__=="__main__":unittest.main()

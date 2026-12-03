@@ -27,7 +27,7 @@ def status_label(v):
     return {"out":"Out","outforseason":"Out for season","seasonending":"Out for season",
             "doubtful":"Doubtful","questionable":"Questionable","probable":"Probable",
             "daytoday":"Day-to-Day","gametimedecision":"Game-Time Decision",
-            "injuredreserve":"Injured Reserve","suspended":"Suspended",
+            "injuredreserve":"Injured Reserve","ir":"Injured Reserve","ofs":"Out for season","outseason":"Out for season","quest":"Questionable","prb":"Probable","suspended":"Suspended",
             "available":"Available","active":"Available","healthy":"Available"}.get(token)
 
 def parse_espn(payload,teams,requested_team=None):
@@ -75,7 +75,7 @@ class Tables(HTMLParser):
         if self.cell is not None:self.cell.append(data)
     def handle_endtag(self,tag):
         if tag in ("td","th") and self.cell is not None:
-            self.row.append(clean(" ".join(self.cell)));self.cell=None
+            self.row.append(clean("".join(self.cell)));self.cell=None
         elif tag=="tr" and self.row is not None:
             if self.table is not None:self.table.append(self.row)
             self.row=None
@@ -113,6 +113,8 @@ def parse_action(html,teams,today):
             name,pos,raw_status,injury,_,updated=row
             status=status_label(raw_status);day=report_day(updated,today)
             if not status or not day or not name or len(name.split())<2:continue
+            if status not in ("Out","Out for season") and (today-day).days>7:continue
+            if (today-day).days>60:continue
             # Do not invent ESPN IDs for third-party reports. Source directly
             # identifies the full player name and team. Retain report date.
             records.append({"team_id":tid,"team":teams[tid]["abbr"],"player_id":None,
@@ -129,7 +131,7 @@ def merge_reports(rows):
         ids={x["player_id"] for x in values if x.get("player_id")}
         if len(ids)>1:continue
         # Prefer newer dated evidence; same-day ESPN takes precedence.
-        chosen=max(values,key=lambda x:((x.get("report_date") or "")[:10],x["source"]=="ESPN college"))
+        chosen=max(values,key=lambda x:((x.get("report_date") or "")[:10],x["source"].startswith("Kickoff Status"),x["source"]=="ESPN college"))
         if chosen["status"]=="Available":continue
         output.append({**chosen,"player_id":next(iter(ids),None)})
     return sorted(output,key=lambda x:(x["team"],x["player_name"]))
@@ -162,6 +164,8 @@ def load_injuries(sport,cfg,teams,slates):
         except Exception:return [],True
     with ThreadPoolExecutor(max_workers=12) as pool:
         extra=pool.submit(secondary)
+        from providers.ncaa.availability import fetch_availability
+        fallback=pool.submit(fetch_availability,sport,teams,slates,datetime.now(timezone.utc).date())
         for rows,error in pool.map(team_fetch,ids):
             collected.extend(rows);diag["team_requests"]+=1;diag["team_errors"]+=int(error)
         try:
@@ -169,6 +173,11 @@ def load_injuries(sport,cfg,teams,slates):
             diag["sources"]["action_network"]={"status":"ok" if rows else "empty","rows":len(rows),"unmatched_teams":unmatched}
         except Exception as exc:
             diag["sources"]["action_network"]={"status":"unavailable","error":type(exc).__name__}
+        try:
+            rows,coverage=fallback.result();collected.extend(rows)
+            diag["sources"]["public_availability"]={"status":"ok" if rows else "empty","rows":len(rows),**coverage}
+        except Exception as exc:
+            diag["sources"]["public_availability"]={"status":"unavailable","error":type(exc).__name__,"detail":str(exc)[:160]}
     reports=merge_reports(collected)
     diag["reported_players"]=len(reports)
     diag["scope"]="Reported availability only; missing players are not confirmed healthy."
