@@ -144,4 +144,36 @@ class CollegeTests(unittest.TestCase):
         self.assertEqual(rows[0]["rush_yards_per_game"],70)
         self.assertNotIn("targets_per_game",rows[0])
         self.assertEqual(rows[1]["games_vs_opponent"],0)
+    def test_basketball_opening_field_goals(self):
+        import pandas as pd
+        from providers.ncaa.basketball_details import opening_events,box_split
+        def play(order,points,made,pid,team=1):
+            return {"game_id":10,"game_play_number":order,"period_number":1,"shooting_play":True,
+                    "points_attempted":points,"scoring_play":made,"score_value":points if made else 0,"athlete_id_1":pid,"team_id":team}
+        rows=[play(3,2,True,102,2),play(1,1,True,100),play(2,3,False,101)]
+        result=opening_events(pd.DataFrame(rows))["10"]
+        self.assertEqual(result["shot_player"],"101")
+        self.assertEqual(result["basket_player"],"102")
+        rows[2]["athlete_id_1"]=None
+        self.assertEqual(opening_events(pd.DataFrame(rows)),{})
+        split=box_split([{"stats":{"fgm":1,"fga":2,"min":20}},{"stats":{"fgm":3,"fga":10,"min":30}}])
+        self.assertAlmostEqual(split["fg_pct"],4/12,places=4)
+        self.assertEqual(split["min_per_game"],25)
+        self.assertIsNone(split["ft_pct"])
+
+    def test_basketball_lineups_and_matchups(self):
+        from providers.ncaa.basketball_details import build_basketball
+        teams={"1":{"abbr":"ONE"},"2":{"abbr":"TWO"}}
+        roster={tid:{str(i):{"name":f"Player {i}","position":"G"} for i in range(start,start+5)} for tid,start in (("1",101),("2",201))}
+        historical={str(i):{"season":2027,"date":f"2026-11-{i%28+1:02d}","away":"1","home":"2"} for i in range(60)}
+        logs={pid:{gid:{"date":g["date"],"season":2027,"team_id":tid,"starter":True,"position":"G","stats":{"min":20,"pts":5}} for gid,g in historical.items()} for tid,players in roster.items() for pid in players}
+        openings={gid:{"shot_player":"101","shot_team":"1","basket_player":"201","basket_team":"2"} for gid in historical}
+        game={"game_id":"999","game_date":"2026-12-03","away_team_id":"1","home_team_id":"2","away_team":"ONE","home_team":"TWO"}
+        hist,models,_=build_basketball([[game]],2027,logs,historical,roster,teams,[],openings,[2026,2027])
+        self.assertEqual(hist[0]["away_players"][0]["splits"]["current_season"]["games"],60)
+        self.assertEqual(models[0]["status"],"estimated")
+        self.assertEqual(len(models[0]["players"]),10)
+        self.assertAlmostEqual(sum(p["probability"] for p in models[0]["players"])+models[0]["other_player_probability"],100,places=3)
+        blocked=[{"team_id":"1","player_name":"Player 101","status":"Out"}]
+        self.assertEqual(build_basketball([[game]],2027,logs,historical,roster,teams,blocked,openings,[2026,2027])[1][0]["status"],"unavailable")
 if __name__=="__main__":unittest.main()

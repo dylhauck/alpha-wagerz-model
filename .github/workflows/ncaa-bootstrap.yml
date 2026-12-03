@@ -82,6 +82,17 @@ jobs:
                   slate = json.loads((folder / "slate.json").read_text())
                   projections = json.loads((folder / "betting_projections.json").read_text())
                   assert {g["game_id"] for g in slate["games"]} == {g["game_id"] for g in projections["games"]}
+                  if sport == "basketball":
+                      for file in ("player_matchups.json", "first_basket.json"):
+                          details = json.loads((folder / file).read_text())
+                          assert {g["game_id"] for g in details["games"]} == {g["game_id"] for g in slate["games"]}
+                          if file == "first_basket.json":
+                              for game in details["games"]:
+                                  if game["status"] == "estimated":
+                                      assert len(game["players"]) == 10
+                                      assert len({p["player_id"] for p in game["players"]}) == 10
+                                      assert all(0 <= p["probability"] <= 100 for p in game["players"])
+                                      assert abs(sum(p["probability"] for p in game["players"]) + game["other_player_probability"] - 100) < .001
                   for game in projections["games"]:
                       assert set(game["periods"]) <= ({"1H","2H"} if sport == "basketball" else {"Q1","Q2","Q3","Q4","1H","2H"})
                       if game["model"]:

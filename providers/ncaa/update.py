@@ -401,7 +401,8 @@ def run(sport):
     feeds["model_status.json"]["ats_coverage"]=ats_diagnostics
     feeds["team_stats.json"]["ats_coverage"]=ats_diagnostics
     from providers.ncaa.players import load_player_stats
-    game_logs={} if sport=="football" else None
+    game_logs={}
+    basketball_matchups,basketball_baskets=[],[]
     player_data=load_player_stats(sport,year,cache,historical,teams,game_logs=game_logs)
     feeds["player_stats.json"]={**meta,**player_data}
     feeds["model_status.json"]["player_history"]={k:v for k,v in player_data.items() if k!="players"}
@@ -416,6 +417,15 @@ def run(sport):
             for game in slate:game["players"]=matchup_players(game,game_logs,historical,rosters,teams)
         feeds["model_status.json"]["matchup_history_coverage"]={str(g["game_id"]):{side:{"roster_players":len(rows),"players_with_history":sum(r["games_vs_opponent"]>0 for r in rows)} for side,rows in g["players"].items()} for slate in slates for g in slate}
         feeds["model_status.json"]["touchdown_coverage"]=td_coverage
+    if sport=="basketball":
+        from providers.touchdown_markets import college_rosters
+        from providers.ncaa.basketball_details import load_openings,build_basketball
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            roster_job=pool.submit(college_rosters,cfg,slates,fetch)
+            opening_job=pool.submit(load_openings,year,cache)
+            rosters=roster_job.result();openings,archive_coverage=opening_job.result()
+        basketball_matchups,basketball_baskets,detail_coverage=build_basketball(slates,year,game_logs,historical,rosters,teams,injuries,openings,player_data["available_seasons"])
+        feeds["model_status.json"]["basketball_details"]={**detail_coverage,"opening_archives":archive_coverage,"calibrated":False}
     for i,slate in enumerate(slates):
         prefix="next/" if i else ""
         sm={**meta,"slate_date":slate[0]["game_date"] if slate else None,"game_count":len(slate)}
@@ -451,6 +461,9 @@ def run(sport):
         if sport=="football":
             files["touchdown_projections.json"]={"players":[p for p in td_models if p["game_id"] in ids]}
             files["player_props.json"]={"props":[q for q in td_quotes if q["game_id"] in ids]}
+        if sport=="basketball":
+            files["player_matchups.json"]={"games":[g for g in basketball_matchups if g["game_id"] in ids]}
+            files["first_basket.json"]={"games":[g for g in basketball_baskets if g["game_id"] in ids],"model":"historical opening field goal baseline","calibrated":False}
         for name,payload in files.items():feeds[prefix+name]={**sm,**payload}
     # Validate all JSON before writing, and publish only this sport's files.
     for v in feeds.values():json.dumps(v,allow_nan=False)

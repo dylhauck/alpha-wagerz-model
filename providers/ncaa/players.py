@@ -10,7 +10,9 @@ def load_player_stats(sport, year, cache, historical, teams, game_logs=None):
     tag = ("espn_mens_college_basketball_player_boxscores" if sport == "basketball"
            else "espn_cfb_player_box")
     basketball = {"min":"minutes","pts":"points","reb":"rebounds","ast":"assists",
-                  "stl":"steals","blk":"blocks","tov":"turnovers","fg3m":"three_point_field_goals_made"}
+                  "stl":"steals","blk":"blocks","tov":"turnovers","fg3m":"three_point_field_goals_made",
+                  "fgm":"field_goals_made","fga":"field_goals_attempted","fg3a":"three_point_field_goals_attempted",
+                  "ftm":"free_throws_made","fta":"free_throws_attempted"}
     football = {"passing":{"pass_yards":"passing_yards","pass_tds":"passing_touchdowns","interceptions":"interceptions"},
                 "rushing":{"rush_yards":"rushing_yards","rush_tds":"rushing_touchdowns","carries":"rushing_attempts"},
                 "receiving":{"receptions":"receptions","receiving_yards":"receiving_yards","receiving_tds":"receiving_touchdowns","targets":"receiving_targets"}}
@@ -39,7 +41,7 @@ def load_player_stats(sport, year, cache, historical, teams, game_logs=None):
             namecol="athlete_display_name" if sport=="basketball" else "athlete_name"
             if not {"game_id","athlete_id","team_id",namecol}.issubset(frame.columns):
                 raise ValueError("Missing player identity columns")
-            wanted={"game_id","athlete_id","team_id",namecol,"athlete_position_abbreviation","did_not_play","category"}
+            wanted={"game_id","athlete_id","team_id",namecol,"athlete_position_abbreviation","did_not_play","category","starter","athlete_jersey"}
             wanted.update(basketball.values())
             for m in football.values():wanted.update(m.values())
             wanted.update(camel.values())
@@ -62,6 +64,10 @@ def load_player_stats(sport, year, cache, historical, teams, game_logs=None):
                 rec=appearances[pid].setdefault(gid,{"date":g["date"],"season":season,"team":teams[tid]["abbr"],"team_id":tid,"name":name,
                     "position":pos if isinstance(pos,str) and pos.strip() else None,"stats":{}})
                 rec["stats"].update(vals)
+                if sport=="basketball":
+                    rec["starter"]=str(r.get("starter")).lower() in ("true","1","1.0")
+                    jersey=r.get("athlete_jersey")
+                    rec["number"]=str(jersey) if jersey is not None and pd.notna(jersey) else None
             seasons.append(season)
         except Exception as exc:errors[str(season)]=type(exc).__name__
     def block(rows):
