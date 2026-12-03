@@ -5,7 +5,7 @@ import math
 import pandas as pd
 import requests
 
-def load_player_stats(sport, year, cache, historical, teams):
+def load_player_stats(sport, year, cache, historical, teams, game_logs=None):
     from providers.ncaa.update import ARCHIVE, now, uid, number
     tag = ("espn_mens_college_basketball_player_boxscores" if sport == "basketball"
            else "espn_cfb_player_box")
@@ -13,10 +13,10 @@ def load_player_stats(sport, year, cache, historical, teams):
                   "stl":"steals","blk":"blocks","tov":"turnovers","fg3m":"three_point_field_goals_made"}
     football = {"passing":{"pass_yards":"passing_yards","pass_tds":"passing_touchdowns","interceptions":"interceptions"},
                 "rushing":{"rush_yards":"rushing_yards","rush_tds":"rushing_touchdowns","carries":"rushing_attempts"},
-                "receiving":{"receptions":"receptions","receiving_yards":"receiving_yards","receiving_tds":"receiving_touchdowns"}}
+                "receiving":{"receptions":"receptions","receiving_yards":"receiving_yards","receiving_tds":"receiving_touchdowns","targets":"receiving_targets"}}
     camel = {"passing_yards":"passingYards","passing_touchdowns":"passingTouchdowns",
              "rushing_yards":"rushingYards","rushing_touchdowns":"rushingTouchdowns","rushing_attempts":"rushingAttempts",
-             "receiving_yards":"receivingYards","receiving_touchdowns":"receivingTouchdowns"}
+             "receiving_yards":"receivingYards","receiving_touchdowns":"receivingTouchdowns","receiving_targets":"receivingTargets"}
     appearances=defaultdict(dict); errors={}; seasons=[]
     for season in (year-1,year):
         path=cache/f"player_box_{season}.parquet"
@@ -73,6 +73,7 @@ def load_player_stats(sport, year, cache, historical, teams):
     players=[]
     for pid,games in appearances.items():
         rows=list(games.values());last=max(rows,key=lambda r:r["date"])
+        if game_logs is not None:game_logs[pid]=games
         current=[r for r in rows if r["season"]==year];prior=[r for r in rows if r["season"]==year-1]
         td={}
         if sport=="football":

@@ -401,14 +401,20 @@ def run(sport):
     feeds["model_status.json"]["ats_coverage"]=ats_diagnostics
     feeds["team_stats.json"]["ats_coverage"]=ats_diagnostics
     from providers.ncaa.players import load_player_stats
-    player_data=load_player_stats(sport,year,cache,historical,teams)
+    game_logs={} if sport=="football" else None
+    player_data=load_player_stats(sport,year,cache,historical,teams,game_logs=game_logs)
     feeds["player_stats.json"]={**meta,**player_data}
     feeds["model_status.json"]["player_history"]={k:v for k,v in player_data.items() if k!="players"}
     feeds["model_status.json"]["player_count"]=len(player_data["players"])
     td_models,td_quotes=[],[]
     if sport=="football":
-        from providers.touchdown_markets import college_td_quotes
-        td_models,td_quotes,td_coverage=college_td_quotes(cfg,slates,markets,player_data["players"],teams,injuries,fetch)
+        from providers.touchdown_markets import college_td_quotes,college_rosters
+        from providers.ncaa.matchup_history import matchup_players
+        rosters=college_rosters(cfg,slates,fetch)
+        td_models,td_quotes,td_coverage=college_td_quotes(cfg,slates,markets,player_data["players"],teams,injuries,fetch,rosters=rosters)
+        for slate in slates:
+            for game in slate:game["players"]=matchup_players(game,game_logs,historical,rosters,teams)
+        feeds["model_status.json"]["matchup_history_coverage"]={str(g["game_id"]):{side:{"roster_players":len(rows),"players_with_history":sum(r["games_vs_opponent"]>0 for r in rows)} for side,rows in g["players"].items()} for slate in slates for g in slate}
         feeds["model_status.json"]["touchdown_coverage"]=td_coverage
     for i,slate in enumerate(slates):
         prefix="next/" if i else ""

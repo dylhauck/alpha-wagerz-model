@@ -123,4 +123,25 @@ class CollegeTests(unittest.TestCase):
         records,_=parse_basketball(bb,teams,date(2026,12,3))
         self.assertEqual(records[0]["player_name"],"Test Player")
         self.assertEqual(records[0]["position"],"G")
+    def test_college_graph_without_odds_and_history(self):
+        from providers.touchdown_markets import college_td_quotes
+        from providers.ncaa.matchup_history import matchup_players
+        teams={"1":{"abbr":"ONE"},"2":{"abbr":"TWO"}}
+        game={"game_id":"10","game_date":"2026-12-04","away_team_id":"1","home_team_id":"2","away_team":"ONE","home_team":"TWO"}
+        roster={"1":{"123":{"name":"Test Player","position":"RB"},"124":{"name":"New Player","position":"WR"}},"2":{}}
+        players=[{"player_id":"123","player_name":"Test Player","team_id":"1","td_baseline":{"touchdown_probability":50,"sample_games":6,"games_with_td":3}}]
+        models,quotes,_=college_td_quotes({},[[game]],[],players,teams,[],None,rosters=roster)
+        self.assertEqual(len(models),1)
+        self.assertEqual(models[0]["position"],"RB")
+        self.assertEqual(models[0]["player"],"Test Player")
+        self.assertEqual(quotes,[])
+        blocked=[{"team_id":"1","player_name":"Test Player","status":"Out"}]
+        self.assertEqual(college_td_quotes({},[[game]],[],players,teams,blocked,None,rosters=roster)[0],[])
+        history={"5":{"away":"1","home":"2","date":"2026-11-01"},"6":{"away":"1","home":"2","date":"2026-12-05"}}
+        logs={"123":{k:{"team_id":"1","stats":{"rush_yards":70,"rush_tds":1}} for k in history}}
+        rows=matchup_players(game,logs,history,roster,teams)["away"]
+        self.assertEqual(rows[0]["games_vs_opponent"],1)
+        self.assertEqual(rows[0]["rush_yards_per_game"],70)
+        self.assertNotIn("targets_per_game",rows[0])
+        self.assertEqual(rows[1]["games_vs_opponent"],0)
 if __name__=="__main__":unittest.main()
