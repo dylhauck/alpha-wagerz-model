@@ -366,6 +366,10 @@ def run(sport):
             g={**g,"scores":{**historical[gid]["scores"],**g["scores"]}}
         historical[gid]=g
     if not historical:raise RuntimeError("No verified college history")
+    period_archive={}
+    if sport=="football":
+        from providers.ncaa.period_history import enrich_football_history
+        period_archive=enrich_football_history(historical,year,cache)
     forecast,validation=train(sport,list(historical.values()))
     markets,coverage=market_rows(sport,[g for slate in slates for g in slate],teams)
     from providers.ncaa.injuries import load_injuries
@@ -393,6 +397,7 @@ def run(sport):
         "team_stats.json":{**meta,"teams":team_stats},"model_status.json":{**meta,"history_games":len(historical),
         "archive_errors":archive_errors,"historical_scoreboard_errors":failures,"score_model":validation,"market_coverage":coverage,
         "injury_status":status,"injury_coverage":injury_coverage,"slate_games":[len(x) for x in slates]}}
+    feeds["model_status.json"]["period_history"]={"archives":period_archive,"games_with_periods":sum(len(g["scores"])>1 for g in historical.values()),"games_total":len(historical)}
     feeds["model_status.json"]["ats_coverage"]=ats_diagnostics
     feeds["team_stats.json"]["ats_coverage"]=ats_diagnostics
     from providers.ncaa.players import load_player_stats

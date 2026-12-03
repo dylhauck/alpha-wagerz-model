@@ -96,4 +96,16 @@ class CollegeTests(unittest.TestCase):
         self.assertAlmostEqual(result["touchdown_probability"],100*3/7,places=5)
         self.assertIsNone(college_td_baseline(rows,2026,"2"))
         self.assertIsNone(college_td_baseline(rows[:4],2026,"1"))
+    def test_football_archive_linescores(self):
+        import pandas as pd
+        from providers.ncaa.period_history import attach_linescores
+        games={"10":{"season":2026,"away":"1","home":"2","scores":{"Full Game":[17,10]}}}
+        rows=[{"game_id":10,"team_id":tid,"period":p,"value":v,"season":2026}
+              for tid,scores in ((1,[7,3,0,7]),(2,[0,7,3,0])) for p,v in enumerate(scores,1)]
+        self.assertEqual(attach_linescores(games,pd.DataFrame(rows),2026),1)
+        self.assertEqual(games["10"]["scores"]["1H"],[10,7])
+        self.assertEqual(games["10"]["scores"]["2H"],[7,3])
+        bad={"10":{"season":2026,"away":"1","home":"2","scores":{"Full Game":[18,10]}}}
+        self.assertEqual(attach_linescores(bad,pd.DataFrame(rows),2026),0)
+        self.assertNotIn("Q1",bad["10"]["scores"])
 if __name__=="__main__":unittest.main()
