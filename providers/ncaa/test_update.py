@@ -41,4 +41,26 @@ class CollegeTests(unittest.TestCase):
         mapped,unmatched=match_records(records,teams,set(teams))
         self.assertEqual(mapped,{"1":{"wins":5},"2":{"wins":4}})
         self.assertEqual(unmatched,["Miami","Unknown"])
+    def test_injury_grouped_and_flat(self):
+        from providers.ncaa.injuries import parse_espn,merge_reports
+        teams={"1":{"abbr":"ONE","name":"One Owls"},"2":{"abbr":"TWO","name":"Two Bears"}}
+        x={"athlete":{"id":"123","displayName":"Test Player","position":{"abbreviation":"G"}},"status":"Out","date":"2026-12-03"}
+        flat={**x,"team":{"id":"1"}}
+        self.assertEqual(parse_espn({"injuries":[{"id":"1","injuries":[x]}]},teams),parse_espn({"injuries":[flat]},teams))
+        self.assertEqual(parse_espn({"injuries":[flat]},teams,"2"),[])
+        self.assertEqual(parse_espn({"injuries":[]},teams),[])
+        self.assertEqual(len(merge_reports(parse_espn({"injuries":[flat,flat]},teams))),1)
+        newer={**flat,"status":"Available","date":"2026-12-04"}
+        self.assertEqual(merge_reports(parse_espn({"injuries":[flat,newer]},teams)),[])
+
+    def test_secondary_injury_team_join(self):
+        from providers.ncaa.injuries import parse_action
+        teams={"1":{"abbr":"ONE","name":"One Owls"},"2":{"abbr":"TWO","name":"Two Bears"}}
+        html="<table><tr><th>Name</th><th>Pos</th><th>Status</th><th>Injury</th><th>Update</th><th>Updated</th></tr><tr><td colspan='6'>One Owls</td></tr><tr><td>Test Player</td><td>G</td><td>Out</td><td>Knee</td><td>report</td><td>Dec 2</td></tr><tr><td colspan='6'>Unknown Team</td></tr><tr><td>Other Player</td><td>G</td><td>Out</td><td>Knee</td><td>report</td><td>Dec 2</td></tr></table>"
+        rows,unknown=parse_action(html,teams,date(2026,12,3))
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["team_id"],"1")
+        self.assertIsNone(rows[0]["player_id"])
+        self.assertEqual(unknown,["Unknown Team"])
+        with self.assertRaises(ValueError):parse_action("<html>blocked</html>",teams,date(2026,12,3))
 if __name__=="__main__":unittest.main()

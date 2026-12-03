@@ -348,26 +348,6 @@ def market_rows(sport,games,teams):
     except Exception as e:
         return [],{"status":"provider_error","error":type(e).__name__}
 
-def injury_feed(cfg,teams):
-    try:
-        groups=fetch(cfg,"injuries",{"limit":1000})["injuries"]
-        if not isinstance(groups,list):raise ValueError("Invalid injury response")
-        result=[]
-        for group in groups:
-            tid=uid((group.get("team") or {}).get("id") or group.get("id"))
-            if tid not in teams:
-                if group.get("injuries"):raise ValueError("Unknown injury team")
-                continue
-            for x in group.get("injuries",[]):
-                a=x.get("athlete") or {};name=a.get("displayName") or a.get("fullName");status=x.get("status")
-                if name and isinstance(status,str):
-                    result.append({"player_id":uid(a.get("id")),"player_name":name,"team":teams[tid]["abbr"],
-                        "status":status,"detail":x.get("longComment") or x.get("shortComment"),
-                        "position":(a.get("position") or {}).get("abbreviation"),"source":"ESPN college"})
-        return result,"provider_reported"
-    except Exception:
-        return [],"unavailable"
-
 def run(sport):
     cfg=CONFIG[sport];cache=ROOT/"data/cache/ncaa"/sport
     teams=team_directory(cfg)
@@ -385,7 +365,8 @@ def run(sport):
     if not historical:raise RuntimeError("No verified college history")
     forecast,validation=train(sport,list(historical.values()))
     markets,coverage=market_rows(sport,[g for slate in slates for g in slate],teams)
-    injuries,status=injury_feed(cfg,teams)
+    from providers.ncaa.injuries import load_injuries
+    injuries,status,injury_coverage=load_injuries(sport,cfg,teams,slates)
     ats_by_year,ats_diagnostics={},{}
     if sport=="basketball":
         from providers.ncaa.ats import load_ats
@@ -410,7 +391,7 @@ def run(sport):
     feeds={"teams.json":[{k:v for k,v in t.items() if k!="aliases"} for t in teams.values()],
         "team_stats.json":{**meta,"teams":team_stats},"model_status.json":{**meta,"history_games":len(historical),
         "archive_errors":archive_errors,"historical_scoreboard_errors":failures,"score_model":validation,"market_coverage":coverage,
-        "injury_status":status,"slate_games":[len(x) for x in slates]}}
+        "injury_status":status,"injury_coverage":injury_coverage,"slate_games":[len(x) for x in slates]}}
     if sport=="basketball":
         feeds["model_status.json"]["ats_coverage"]=ats_diagnostics
         feeds["team_stats.json"]["ats_coverage"]=ats_diagnostics
@@ -448,7 +429,7 @@ def run(sport):
                 "game_total_prices":{"over":tot.get("over_odds"),"under":tot.get("under_odds")},"team_totals":f.get("team_totals"),
                 "source":{"provider":"Odds-API.io","sportsbook":f.get("bookmaker")}})
         files={"slate.json":{"games":slate},"betting_projections.json":{"games":projections},"team_projections.json":{"games":projections},
-            "live_team_markets.json":{"games":mrows},"injuries.json":{"injuries":injuries,"status":status,"games":slate},
+            "live_team_markets.json":{"games":mrows},"injuries.json":{"injuries":injuries,"status":status,"coverage":injury_coverage,"games":slate},
             "game_projections.json":{"games":nfl_projections},"period_projections.json":{"games":nfl_periods},
             "period_markets.json":{"games":mrows},"market.json":{"games":nfl_markets}}
         for name,payload in files.items():feeds[prefix+name]={**sm,**payload}
