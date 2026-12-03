@@ -59,7 +59,7 @@ def load_player_stats(sport, year, cache, historical, teams):
                 vals={k:v for k,v in vals.items() if v is not None}
                 if not vals:continue
                 pos=r.get("athlete_position_abbreviation")
-                rec=appearances[pid].setdefault(gid,{"date":g["date"],"season":season,"team":teams[tid]["abbr"],"name":name,
+                rec=appearances[pid].setdefault(gid,{"date":g["date"],"season":season,"team":teams[tid]["abbr"],"team_id":tid,"name":name,
                     "position":pos if isinstance(pos,str) and pos.strip() else None,"stats":{}})
                 rec["stats"].update(vals)
             seasons.append(season)
@@ -74,7 +74,11 @@ def load_player_stats(sport, year, cache, historical, teams):
     for pid,games in appearances.items():
         rows=list(games.values());last=max(rows,key=lambda r:r["date"])
         current=[r for r in rows if r["season"]==year];prior=[r for r in rows if r["season"]==year-1]
-        players.append({"player_id":pid,"player_name":last["name"],"team":last["team"],"position":last["position"],
+        td={}
+        if sport=="football":
+            from providers.touchdown_markets import college_td_baseline
+            td={"team_id":last["team_id"],"td_baseline":college_td_baseline(current,year,last["team_id"])}
+        players.append({"player_id":pid,"player_name":last["name"],"team":last["team"],"position":last["position"],**td,
             "last_appearance_date":last["date"],"current_season":block(current),"last_season":block(prior),"career":block(rows)})
     players.sort(key=lambda r:(-r["current_season"]["games"],r["player_name"]))
     return {"players":players,"source":"ESPN historical player box scores via SportsDataverse",

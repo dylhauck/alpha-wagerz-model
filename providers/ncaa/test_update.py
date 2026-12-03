@@ -76,4 +76,24 @@ class CollegeTests(unittest.TestCase):
         self.assertIsNone(rows[0]["player_id"])
         self.assertEqual(unknown,["Unknown Team"])
         with self.assertRaises(ValueError):parse_action("<html>blocked</html>",teams,date(2026,12,3))
+    def test_anytime_td_parser(self):
+        from providers.touchdown_markets import parse_anytime
+        items=[{"name":"Player Props","odds":[
+            {"label":"Example Player (Anytime TD)","hdp":.5,"over":"2.50"},
+            {"label":"Example Player (First TD)","hdp":.5,"over":"6"},
+            {"label":"Example Player (Anytime TD)","hdp":1.5,"over":"7"},
+            {"label":"Example Player (Passing TDs)","hdp":.5,"over":"1.5"},
+            {"label":"Example Player (Anytime TD)","hdp":.5,"under":"2.5"}]}]
+        quotes=parse_anytime("DraftKings",items)
+        self.assertEqual(len(quotes),1)
+        self.assertEqual((quotes[0]["player_name"],quotes[0]["yes_odds"]),("Example Player",150))
+
+    def test_college_td_observed_games(self):
+        from providers.touchdown_markets import college_td_baseline
+        rows=[{"season":2026,"team_id":"1","stats":{"rush_tds":int(i<2),"pass_tds":4}} for i in range(5)]
+        result=college_td_baseline(rows,2026,"1")
+        self.assertEqual(result["games_with_td"],2)
+        self.assertAlmostEqual(result["touchdown_probability"],100*3/7,places=5)
+        self.assertIsNone(college_td_baseline(rows,2026,"2"))
+        self.assertIsNone(college_td_baseline(rows[:4],2026,"1"))
 if __name__=="__main__":unittest.main()

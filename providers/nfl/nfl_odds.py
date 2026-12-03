@@ -871,7 +871,8 @@ def normalize_player_props(
     bookmaker: str,
     markets: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    props = []
+    from providers.touchdown_markets import parse_anytime
+    props = parse_anytime(bookmaker, markets)
 
     for market in markets:
         name = market_name(market)
@@ -879,7 +880,7 @@ def normalize_player_props(
             name
         )
 
-        if not prop_type:
+        if not prop_type or prop_type == "anytime_touchdown":
             continue
 
         for row in odds_rows(

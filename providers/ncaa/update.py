@@ -339,6 +339,9 @@ def market_rows(sport,games,teams):
             row={"game_id":g["game_id"],"away_team":g["away_team"],"home_team":g["home_team"],"full_game":{},"periods":{}}
             for book,items in snapshot_books(item).items():
                 if norm(book) not in {norm(b) for b in books}:continue
+                if sport=="football":
+                    from providers.touchdown_markets import parse_anytime
+                    row.setdefault("anytime_td_quotes",[]).extend(parse_anytime(book,items))
                 full,periods=shared.parse_team(book,items)
                 row["full_game"]=shared.merge_market(row["full_game"],full)
                 for p,m in periods.items():
@@ -397,6 +400,11 @@ def run(sport):
     feeds["player_stats.json"]={**meta,**player_data}
     feeds["model_status.json"]["player_history"]={k:v for k,v in player_data.items() if k!="players"}
     feeds["model_status.json"]["player_count"]=len(player_data["players"])
+    td_models,td_quotes=[],[]
+    if sport=="football":
+        from providers.touchdown_markets import college_td_quotes
+        td_models,td_quotes,td_coverage=college_td_quotes(cfg,slates,markets,player_data["players"],teams,injuries,fetch)
+        feeds["model_status.json"]["touchdown_coverage"]=td_coverage
     for i,slate in enumerate(slates):
         prefix="next/" if i else ""
         sm={**meta,"slate_date":slate[0]["game_date"] if slate else None,"game_count":len(slate)}
@@ -429,6 +437,9 @@ def run(sport):
             "live_team_markets.json":{"games":mrows},"injuries.json":{"injuries":injuries,"status":status,"coverage":injury_coverage,"games":slate},
             "game_projections.json":{"games":nfl_projections},"period_projections.json":{"games":nfl_periods},
             "period_markets.json":{"games":mrows},"market.json":{"games":nfl_markets}}
+        if sport=="football":
+            files["touchdown_projections.json"]={"players":[p for p in td_models if p["game_id"] in ids]}
+            files["player_props.json"]={"props":[q for q in td_quotes if q["game_id"] in ids]}
         for name,payload in files.items():feeds[prefix+name]={**sm,**payload}
     # Validate all JSON before writing, and publish only this sport's files.
     for v in feeds.values():json.dumps(v,allow_nan=False)
