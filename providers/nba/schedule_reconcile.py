@@ -25,6 +25,11 @@ def pair(game):
             code(game.get("home_abbr") or game.get("home_team")))
 
 
+def valid_matchup(game):
+    away, home = pair(game)
+    return away in TEAMS and home in TEAMS and away != home
+
+
 def parse_time(value):
     try:
         stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
@@ -89,42 +94,77 @@ def fetch_day(day):
         return day.isoformat(), None
 
 
+def official_rows(rows, season, wanted):
+    """Match an official NBA fixture by its actual teams and Central date."""
+    matches = defaultdict(dict)
+    for g in rows:
+        ident = str(g.get("gameId") or "")
+        stamp = parse_time(g.get("gameDateTimeUTC") or g.get("gameTimeUTC"))
+        away = code((g.get("awayTeam") or {}).get("teamTricode"))
+        home = code((g.get("homeTeam") or {}).get("teamTricode"))
+        if not (len(ident) == 10 and ident.isdigit()
+                and ident.startswith("002" + season[2:4]) and stamp
+                and away in TEAMS and home in TEAMS and away != home):
+            continue
+        k = (stamp.astimezone(CENTRAL).date().isoformat(), away, home)
+        if k not in wanted:
+            continue
+        matches[k][ident] = {"game_id": ident, "season": season, "game_type": "REG",
+                             "away_team": away, "home_team": home,
+                             "away_abbr": away, "home_abbr": home,
+                             "away_score": None, "home_score": None,
+                             "status_code": 1, "status": "Scheduled",
+                             "venue": g.get("arenaName"), "arena": g.get("arenaName"),
+                             "arena_city": g.get("arenaCity"), "arena_state": g.get("arenaState"),
+                             "game_label": g.get("gameLabel"), "game_sub_label": g.get("gameSubLabel"),
+                             "game_subtype": g.get("gameSubtype"), "week_number": g.get("weekNumber"),
+                             "week_name": g.get("weekName"), "is_neutral": g.get("isNeutral")}
+    return {k: list(rows.values()) for k, rows in matches.items()}
+
+
+def official_scoreboard(day, season, wanted):
+    """Date-specific official fallback when the season schedule still has TBD slots."""
+    from nba_api.stats.endpoints import scoreboardv3
+    response = scoreboardv3.ScoreboardV3(game_date=day, league_id="00", timeout=8)
+    board = response.get_dict()["scoreboard"]
+    if str(board.get("leagueId")) != "00" or str(board.get("gameDate"))[:10] != day:
+        return {}
+    return official_rows(board["games"], season, wanted)
+
+
 def official_new_games(season, wanted):
-    """Find authentic NBA IDs for genuinely new fixtures, never invent IDs."""
+    """Find authentic NBA IDs; never assign placeholder IDs by game order."""
     if not wanted:
         return {}
+    matches = {}
     try:
         response = requests.get(NBA_CDN, timeout=(3, 6))
         response.raise_for_status()
         league = response.json()["leagueSchedule"]
-        if str(league.get("seasonYear")) != season:
-            print("   NBA CDN schedule season mismatch; skipping new IDs")
-            return {}
-        matches = defaultdict(list)
-        for day in league["gameDates"]:
-            for g in day.get("games", []):
-                ident = str(g.get("gameId") or "")
-                stamp = parse_time(g.get("gameDateTimeUTC"))
-                away = code((g.get("awayTeam") or {}).get("teamTricode"))
-                home = code((g.get("homeTeam") or {}).get("teamTricode"))
-                if not (len(ident) == 10 and ident.isdigit() and ident.startswith("002") and stamp):
-                    continue
-                k = (stamp.astimezone(CENTRAL).date().isoformat(), away, home)
-                if k in wanted:
-                    matches[k].append({"game_id": ident, "season": season, "game_type": "REG",
-                                       "away_team": away, "home_team": home,
-                                       "away_abbr": away, "home_abbr": home,
-                                       "away_score": None, "home_score": None,
-                                       "status_code": 1, "status": "Scheduled",
-                                       "venue": g.get("arenaName"), "arena": g.get("arenaName"),
-                                       "arena_city": g.get("arenaCity"), "arena_state": g.get("arenaState"),
-                                       "game_label": g.get("gameLabel"), "game_sub_label": g.get("gameSubLabel"),
-                                       "game_subtype": g.get("gameSubtype"), "week_number": g.get("weekNumber"),
-                                       "week_name": g.get("weekName"), "is_neutral": g.get("isNeutral")})
-        return {k: rows[0] for k, rows in matches.items() if len(rows) == 1}
+        if str(league.get("seasonYear")) == season:
+            matches = official_rows(
+                [g for day in league["gameDates"] for g in day.get("games", [])],
+                season, wanted)
+        else:
+            print("   NBA CDN schedule season mismatch; trying dated scoreboard")
     except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"   NBA CDN schedule unavailable: {exc}")
-        return {}
+
+    # Only request dates still missing an official matchup; do not guess
+    # between conflicting IDs. These calls are bounded and parallel.
+    missing = wanted - set(matches)
+    dates = sorted({k[0] for k in missing})
+    def lookup(day):
+        try:
+            return official_scoreboard(day, season, {k for k in missing if k[0] == day})
+        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError, ImportError) as exc:
+            print(f"   NBA official scoreboard unavailable for {day}: {exc}")
+            return {}
+    if dates:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for rows in pool.map(lookup, dates):
+                matches.update(rows)
+    return {k: rows[0] for k, rows in matches.items() if len(rows) == 1}
 
 
 def apply_fixture(game, event):
@@ -168,6 +208,7 @@ def reconcile(games, verified, today, new_game_lookup=None):
     unmatched = []
     moves = []
     added = []
+    repaired = []
     for e in events:
         k = (e["date"], e["away"], e["home"])
         exact = by_key[k]
@@ -204,26 +245,45 @@ def reconcile(games, verified, today, new_game_lookup=None):
     wanted = {(e["date"], e["away"], e["home"]) for e in unresolved
               if e["date"] >= today.isoformat() and e["status"].get("state") == "pre"}
     official = new_game_lookup(wanted) if new_game_lookup and wanted else {}
-    known = {str(g["game_id"]) for g in games}
+    known = defaultdict(list)
+    for row in games:
+        known[str(row["game_id"])].append(row)
     still_missing = []
     for e in unresolved:
         k = (e["date"], e["away"], e["home"])
         if k not in wanted:
             continue
         g = official.get(k)
-        if g and str(g["game_id"]) not in known and not by_key[k]:
-            # Do not duplicate a team's same-day fixture when the stale
-            # schedule contains an unresolved conflict.
-            occupied = {t for row in games if row.get("game_date") == e["date"] for t in pair(row)}
-            if not occupied.intersection((e["away"], e["home"])):
-                apply_fixture(g, e)
-                games.append(g)
-                known.add(str(g["game_id"]))
-                added.append(g["game_id"])
-                continue
+        if g and valid_matchup(g) and pair(g) == k[1:] and not by_key[k]:
+            ident = str(g["game_id"])
+            existing = known[ident]
+            # Same-day team conflicts are never resolved by overwriting a real fixture.
+            occupied = {team for row in games if row.get("game_date") == e["date"]
+                        and valid_matchup(row) for team in pair(row)}
+            if not occupied.intersection(k[1:]):
+                if (len(existing) == 1 and not valid_matchup(existing[0])
+                        and existing[0].get("status_code") == 1
+                        and existing[0].get("game_date") == e["date"]
+                        and ident not in used):
+                    # NBA confirms the actual matchup under this exact existing ID.
+                    # Preserve Cup metadata from the cached slot when the dated
+                    # scoreboard does not supply it.
+                    old = existing[0]
+                    old.update({key: value for key, value in g.items() if value is not None})
+                    apply_fixture(old, e)
+                    used.add(ident)
+                    repaired.append(ident)
+                    continue
+                if not existing:
+                    apply_fixture(g, e)
+                    games.append(g)
+                    known[ident].append(g)
+                    used.add(ident)
+                    added.append(ident)
+                    continue
         still_missing.append(k)
     games.sort(key=lambda g: (g.get("game_date") or "", g.get("game_datetime_utc") or "", str(g.get("game_id") or "")))
-    return {"moved": moves, "added": added, "unresolved": still_missing}
+    return {"moved": moves, "added": added, "repaired": repaired, "unresolved": still_missing}
 
 
 def refresh_upcoming_schedule(games, season, today):
@@ -235,6 +295,7 @@ def refresh_upcoming_schedule(games, season, today):
     report = reconcile(games, verified, today, lambda wanted: official_new_games(season, wanted))
     print(f"   NBA schedule cross-check: {len(usable)}/{len(days)} verified dates; "
           f"{len(report['moved'])} rescheduled, {len(report['added'])} added, "
+          f"{len(report['repaired'])} placeholders repaired, "
           f"{len(report['unresolved'])} unresolved")
     for ident, old, new, away, home in report["moved"]:
         print(f"   NBA schedule corrected: {away} @ {home} ({ident}) {old} -> {new}")
@@ -244,7 +305,7 @@ def refresh_upcoming_schedule(games, season, today):
         if d < today.isoformat():
             continue
         actual = {(e["away"], e["home"]) for e in usable[d]}
-        cached = {pair(g) for g in games if g.get("game_date") == d}
+        cached = {pair(g) for g in games if g.get("game_date") == d and valid_matchup(g)}
         if actual != cached:
             print(f"   WARNING: NBA slate mismatch {d}: missing={sorted(actual-cached)}, "
                   f"schedule_only={sorted(cached-actual)}")

@@ -643,7 +643,10 @@ def find_current_and_next_slate(
         list[dict[str, Any]],
     ] = {}
 
+    from providers.nba.schedule_reconcile import valid_matchup
     for game in games:
+        if not valid_matchup(game):
+            continue
         raw_date = clean_text(
             game.get("game_date")
         )
@@ -849,6 +852,13 @@ def build_nba_data() -> None:
     # Reconcile dates before records, slates and every downstream model.
     from providers.nba.schedule_reconcile import refresh_upcoming_schedule
     refresh_upcoming_schedule(games, CURRENT_SEASON, datetime.now(CENTRAL).date())
+    # Keep unassigned Cup slots out of every published model input.
+    # Reconciliation has already had the chance to repair them by official ID.
+    from providers.nba.schedule_reconcile import valid_matchup
+    invalid = [g for g in games if not valid_matchup(g)]
+    if invalid:
+        print(f"   Excluding {len(invalid)} unresolved NBA schedule placeholders")
+    games = [g for g in games if valid_matchup(g)]
     refresh_team_records(games)
 
     (

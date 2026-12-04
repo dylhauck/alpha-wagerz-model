@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, datetime, timezone
 
-from providers.nba.schedule_reconcile import reconcile, parse_scoreboard
+from providers.nba.schedule_reconcile import reconcile, parse_scoreboard, valid_matchup, official_rows
 
 TODAY = date(2026, 12, 2)
 D1, D2 = "2026-12-02", "2026-12-03"
@@ -61,6 +61,45 @@ class ScheduleReconcileTests(unittest.TestCase):
                            lambda wanted: {(D1, "IND", "ATL"): game("0022600999", "IND", "ATL", D1)})
         self.assertEqual(report["added"], ["0022600999"])
         self.assertEqual(len(games), 1)
+
+    def test_cup_placeholder_repaired_by_exact_official_id(self):
+        games = [dict(game("0022601201", "NAN", "NAN", D1), game_label="Emirates NBA Cup"),
+                 game("0022601202", "NAN", "NAN", D1)]
+        official = {(D1, "PHI", "ATL"): game("0022601202", "PHI", "ATL", D1),
+                    (D1, "SAS", "DAL"): game("0022601201", "SAS", "DAL", D1)}
+        report = reconcile(games, {D1: [event("a", "PHI", "ATL"), event("b", "SAS", "DAL")]},
+                           TODAY, lambda wanted: official)
+        self.assertEqual(set(report["repaired"]), {"0022601201", "0022601202"})
+        self.assertEqual(report["added"], [])
+        self.assertEqual(len(games), 2)
+        self.assertTrue(all(valid_matchup(g) for g in games))
+        self.assertEqual(next(g for g in games if g["game_id"] == "0022601202")["away_team"], "PHI")
+        self.assertEqual(next(g for g in games if g["game_id"] == "0022601201")["game_label"], "Emirates NBA Cup")
+        self.assertTrue(all(g["game_datetime_utc"] == "2026-12-03T01:00:00Z" for g in games))
+
+    def test_unknown_cup_slots_are_not_assigned_by_order(self):
+        games = [game("0022601201", "NAN", "NAN", D1)]
+        report = reconcile(games, {D1: [event("a", "PHI", "ATL")]}, TODAY, lambda wanted: {})
+        self.assertEqual(report["repaired"], [])
+        self.assertEqual(len(report["unresolved"]), 1)
+        self.assertFalse(valid_matchup(games[0]))
+
+    def test_official_id_cannot_replace_a_real_fixture(self):
+        games = [game("0022601201", "BOS", "NYK", D1)]
+        report = reconcile(games, {D1: [event("a", "PHI", "ATL")]}, TODAY,
+                           lambda wanted: {(D1, "PHI", "ATL"): game("0022601201", "PHI", "ATL", D1)})
+        self.assertEqual(report["repaired"], [])
+        self.assertEqual(games[0]["away_team"], "BOS")
+
+    def test_official_rows_validate_season_identity_and_date(self):
+        wanted = {(D1, "PHI", "ATL")}
+        fixture = {"gameId": "0022601201", "gameTimeUTC": "2026-12-03T01:00:00Z",
+                   "awayTeam": {"teamTricode": "PHI"}, "homeTeam": {"teamTricode": "ATL"}}
+        result = official_rows([fixture, dict(fixture, gameId="0022501201")], "2026-27", wanted)
+        self.assertEqual([r["game_id"] for r in result[(D1, "PHI", "ATL")]], ["0022601201"])
+        self.assertEqual(official_rows([dict(fixture, awayTeam={"teamTricode": "NAN"})], "2026-27", wanted), {})
+        self.assertEqual(official_rows([fixture], "2026-27", {(D2, "PHI", "ATL")}), {})
+        self.assertEqual(len(official_rows([fixture, dict(fixture, gameId="0022601202")], "2026-27", wanted)[(D1, "PHI", "ATL")]), 2)
 
     def test_invalid_feed_and_espn_aliases(self):
         self.assertIsNone(parse_scoreboard({}, TODAY))
