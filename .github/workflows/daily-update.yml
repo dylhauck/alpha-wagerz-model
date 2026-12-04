@@ -275,6 +275,7 @@ jobs:
         env:
           ALPHA_WAGERZ_SKIP_MLB: ${{ steps.statcast_restore.outcome == 'failure' && '1' || '0' }}
         run: |
+          python -m unittest providers.nba.test_schedule_reconcile
           python -u -m scripts.run_full_update
 
       # Refresh the four verified recovery targets together. The existing

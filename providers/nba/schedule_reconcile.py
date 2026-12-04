@@ -192,6 +192,26 @@ def apply_fixture(game, event):
         game["arena_state"] = address["state"]
 
 
+def possible_reschedule_conflict(row, event, today, used, observed):
+    """Only nearby dates or an explicit matching provider ID suggest a move.
+
+    NBA opponents meet repeatedly in a season. A January or February game
+    between the same teams cannot invalidate a verified December Cup game.
+    """
+    if row.get("status_code") != 1 or str(row.get("game_id")) in used:
+        return False
+    if row.get("espn_event_id") and str(row["espn_event_id"]) == str(event["espn_event_id"]):
+        return True
+    try:
+        old = date.fromisoformat(str(row.get("game_date")))
+        new = date.fromisoformat(event["date"])
+    except (TypeError, ValueError):
+        return False
+    return (old >= today - timedelta(days=2)
+            and abs((old - new).days) <= 2
+            and (old.isoformat(), event["away"], event["home"]) not in observed)
+
+
 def reconcile(games, verified, today, new_game_lookup=None, *, fallback_season=None):
     """Exact date/matchup first, then a unique unplayed fixture in verified dates.
 
@@ -297,13 +317,10 @@ def reconcile(games, verified, today, new_game_lookup=None, *, fallback_season=N
             ident = "espn:" + espn_id
             occupied = {team for row in games if row.get("game_date") == e["date"]
                         and valid_matchup(row) for team in pair(row)}
-            # Don't introduce duplicates when an existing unplayed matchup
-            # might be the same game on another, unverified date.
+            # Only nearby unverified dates or the same ESPN event ID can
+            # indicate a possible duplicate, not a later regular-season meeting.
             conflicts = [row for row in by_pair[k[1:]]
-                         if row.get("status_code") == 1
-                         and str(row["game_id"]) not in used
-                         and (row.get("game_date") or "") >= (today - timedelta(days=2)).isoformat()
-                         and (row.get("game_date"), *k[1:]) not in observed]
+                         if possible_reschedule_conflict(row, e, today, used, observed)]
             if (espn_id.isdigit() and not known[ident]
                     and e["away"] in TEAMS and e["home"] in TEAMS and e["away"] != e["home"]
                     and all(team_counts[(e["date"], team)] == 1 for team in k[1:])

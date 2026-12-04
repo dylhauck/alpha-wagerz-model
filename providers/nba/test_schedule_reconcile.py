@@ -130,6 +130,43 @@ class ScheduleReconcileTests(unittest.TestCase):
         self.assertEqual(again["espn_added"], [])
         self.assertEqual(len(published), 5)
 
+    def test_cup_slate_with_same_opponents_later_in_season(self):
+        # Reproduce the Dec 4 workflow failure using the real cached regular
+        # season fixture dates. The event IDs below are synthetic test IDs.
+        today = date(2026, 12, 4)
+        current, following = "2026-12-04", "2026-12-05"
+        games = [game("0022600078", "PHI", "ATL", "2027-01-18"),
+                 game("0022600782", "SAS", "DAL", "2027-02-09"),
+                 game("0022600911", "BOS", "DET", "2027-03-05")]
+        first = event("401000001", "PHI", "ATL", current)
+        first["start"] = datetime.fromisoformat("2026-12-05T00:00:00+00:00")
+        second = event("401000002", "SAS", "DAL", current)
+        second["start"] = datetime.fromisoformat("2026-12-05T02:30:00+00:00")
+        third = event("401000003", "BOS", "DET", following)
+        third["start"] = datetime.fromisoformat("2026-12-06T00:30:00+00:00")
+        fourth = event("401000004", "MEM", "POR", following)
+        fourth["start"] = datetime.fromisoformat("2026-12-06T03:00:00+00:00")
+        verified = {current: [first, second], following: [third, fourth]}
+        report = reconcile(games, verified, today, lambda wanted: {}, fallback_season="2026-27")
+        self.assertEqual(len(report["espn_added"]), 4)
+        self.assertEqual(report["unresolved"], [])
+        self.assertEqual([(g["away_team"], g["home_team"]) for g in games if g["game_date"] == current],
+                         [("PHI", "ATL"), ("SAS", "DAL")])
+        self.assertEqual([(g["away_team"], g["home_team"]) for g in games if g["game_date"] == following],
+                         [("BOS", "DET"), ("MEM", "POR")])
+        dates = {g["game_id"]: g["game_date"] for g in games}
+        self.assertEqual(dates["0022600078"], "2027-01-18")
+        self.assertEqual(dates["0022600782"], "2027-02-09")
+        self.assertEqual(dates["0022600911"], "2027-03-05")
+
+    def test_same_espn_event_id_on_distant_date_is_not_duplicated(self):
+        games = [dict(game("espn:401000001", "PHI", "ATL", "2027-01-18"),
+                      espn_event_id="401000001")]
+        report = reconcile(games, {D1: [event("401000001", "PHI", "ATL")]}, TODAY,
+                           lambda wanted: {}, fallback_season="2026-27")
+        self.assertEqual(report["espn_added"], [])
+        self.assertEqual(len(games), 1)
+
     def test_espn_fallback_does_not_duplicate_conflicts(self):
         games = [game("0022601201", "PHI", "ATL", D2)]
         report = reconcile(games, {D1: [event("401000001", "PHI", "ATL")], D2: None},
