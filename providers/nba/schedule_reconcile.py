@@ -61,7 +61,9 @@ def parse_scoreboard(payload, day):
             if away not in TEAMS or home not in TEAMS or away == home:
                 return None
             stamp = parse_time(comp.get("date") or event.get("date"))
-            if stamp is None:
+            if stamp is None or stamp.year < 2000:
+                return None
+            if comp.get("timeValid") is False or event.get("timeValid") is False:
                 return None
             if stamp.astimezone(CENTRAL).date() != day:
                 # ESPN queries group by their schedule date; do not use an
@@ -72,7 +74,8 @@ def parse_scoreboard(payload, day):
                 return None
             result.append({"espn_event_id": ident, "away": away, "home": home,
                            "date": day.isoformat(), "start": stamp,
-                           "status": status, "venue": comp.get("venue") or {}})
+                           "status": status, "venue": comp.get("venue") or {},
+                           "is_neutral": comp.get("neutralSite") is True})
         except (KeyError, IndexError, TypeError, AttributeError):
             return None
     if len({r["espn_event_id"] for r in result}) != len(result):
@@ -189,11 +192,12 @@ def apply_fixture(game, event):
         game["arena_state"] = address["state"]
 
 
-def reconcile(games, verified, today, new_game_lookup=None):
+def reconcile(games, verified, today, new_game_lookup=None, *, fallback_season=None):
     """Exact date/matchup first, then a unique unplayed fixture in verified dates.
 
     Never move a final, guess between repeated opponents, or move a fixture
-    from an unverified day. Only introduce a new row with a real NBA ID.
+    from an unverified day. Prefer official NBA IDs; when they are not available,
+    use an explicitly namespaced, verified ESPN event ID (never a guessed NBA ID).
     """
     events = [e for rows in verified.values() if rows is not None for e in rows]
     event_counts = Counter(e["espn_event_id"] for e in events)
@@ -209,6 +213,7 @@ def reconcile(games, verified, today, new_game_lookup=None):
     moves = []
     added = []
     repaired = []
+    espn_added = []
     for e in events:
         k = (e["date"], e["away"], e["home"])
         exact = by_key[k]
@@ -249,6 +254,8 @@ def reconcile(games, verified, today, new_game_lookup=None):
     for row in games:
         known[str(row["game_id"])].append(row)
     still_missing = []
+    fixture_counts = Counter((e["date"], e["away"], e["home"]) for e in events)
+    team_counts = Counter((e["date"], team) for e in events for team in (e["away"], e["home"]))
     for e in unresolved:
         k = (e["date"], e["away"], e["home"])
         if k not in wanted:
@@ -281,9 +288,45 @@ def reconcile(games, verified, today, new_game_lookup=None):
                     used.add(ident)
                     added.append(ident)
                     continue
+        # ESPN successfully verified the actual game even if stats.nba.com
+        # timed out and the NBA CDN refused access. Do not skip the slate
+        # just because the official ID is unavailable. The application uses
+        # string game IDs as internal joins; keep the source explicit.
+        if fallback_season and not g and not by_key[k] and fixture_counts[k] == 1:
+            espn_id = str(e["espn_event_id"])
+            ident = "espn:" + espn_id
+            occupied = {team for row in games if row.get("game_date") == e["date"]
+                        and valid_matchup(row) for team in pair(row)}
+            # Don't introduce duplicates when an existing unplayed matchup
+            # might be the same game on another, unverified date.
+            conflicts = [row for row in by_pair[k[1:]]
+                         if row.get("status_code") == 1
+                         and str(row["game_id"]) not in used
+                         and (row.get("game_date") or "") >= (today - timedelta(days=2)).isoformat()
+                         and (row.get("game_date"), *k[1:]) not in observed]
+            if (espn_id.isdigit() and not known[ident]
+                    and e["away"] in TEAMS and e["home"] in TEAMS and e["away"] != e["home"]
+                    and all(team_counts[(e["date"], team)] == 1 for team in k[1:])
+                    and not occupied.intersection(k[1:]) and not conflicts):
+                row = {"game_id": ident, "nba_game_id": None, "game_id_source": "ESPN",
+                       "season": fallback_season, "game_type": "REG",
+                       "away_team": e["away"], "home_team": e["home"],
+                       "away_abbr": e["away"], "home_abbr": e["home"],
+                       "status": "Scheduled", "status_code": 1,
+                       "away_score": None, "home_score": None,
+                       "venue": None, "arena": None, "arena_city": None, "arena_state": None,
+                       "game_label": None, "game_sub_label": None, "game_subtype": None,
+                       "is_neutral": e.get("is_neutral", False)}
+                apply_fixture(row, e)
+                games.append(row)
+                known[ident].append(row)
+                by_key[k].append(row)
+                used.add(ident)
+                espn_added.append(ident)
+                continue
         still_missing.append(k)
     games.sort(key=lambda g: (g.get("game_date") or "", g.get("game_datetime_utc") or "", str(g.get("game_id") or "")))
-    return {"moved": moves, "added": added, "repaired": repaired, "unresolved": still_missing}
+    return {"moved": moves, "added": added, "repaired": repaired, "espn_added": espn_added, "unresolved": still_missing}
 
 
 def refresh_upcoming_schedule(games, season, today):
@@ -292,15 +335,17 @@ def refresh_upcoming_schedule(games, season, today):
     with ThreadPoolExecutor(max_workers=5) as pool:
         verified = dict(pool.map(fetch_day, days))
     usable = {d: rows for d, rows in verified.items() if rows is not None}
-    report = reconcile(games, verified, today, lambda wanted: official_new_games(season, wanted))
+    report = reconcile(games, verified, today, lambda wanted: official_new_games(season, wanted),
+                       fallback_season=season)
     print(f"   NBA schedule cross-check: {len(usable)}/{len(days)} verified dates; "
           f"{len(report['moved'])} rescheduled, {len(report['added'])} added, "
           f"{len(report['repaired'])} placeholders repaired, "
+          f"{len(report['espn_added'])} ESPN-verified fixtures added, "
           f"{len(report['unresolved'])} unresolved")
     for ident, old, new, away, home in report["moved"]:
         print(f"   NBA schedule corrected: {away} @ {home} ({ident}) {old} -> {new}")
     if report["unresolved"]:
-        print(f"   WARNING: NBA verified fixtures without a safe NBA ID match: {report['unresolved']}")
+        print(f"   WARNING: NBA verified fixtures with unresolved schedule conflicts: {report['unresolved']}")
     for d in sorted(usable):
         if d < today.isoformat():
             continue

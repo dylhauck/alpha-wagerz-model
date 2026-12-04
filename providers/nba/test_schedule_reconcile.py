@@ -101,6 +101,52 @@ class ScheduleReconcileTests(unittest.TestCase):
         self.assertEqual(official_rows([fixture], "2026-27", {(D2, "PHI", "ATL")}), {})
         self.assertEqual(len(official_rows([fixture, dict(fixture, gameId="0022601202")], "2026-27", wanted)[(D1, "PHI", "ATL")]), 2)
 
+    def test_provider_outage_keeps_actual_cup_slates(self):
+        today = date(2026, 12, 4)
+        current, following = "2026-12-04", "2026-12-05"
+        games = [game("0022601201", "NAN", "NAN", current),
+                 game("0022601202", "NAN", "NAN", current),
+                 game("0022601203", "NAN", "NAN", following),
+                 game("0022601204", "NAN", "NAN", following),
+                 game("0022600341", "MIL", "MEM", "2026-12-12")]
+        first = event("401000001", "PHI", "ATL", current)
+        first["start"] = datetime.fromisoformat("2026-12-05T00:00:00+00:00")
+        second = event("401000002", "SAS", "DAL", current)
+        second["start"] = datetime.fromisoformat("2026-12-05T02:30:00+00:00")
+        verified = {current: [first, second],
+                    following: [event("401000003", "BOS", "DET", following),
+                                event("401000004", "MEM", "POR", following)]}
+        report = reconcile(games, verified, today, lambda wanted: {}, fallback_season="2026-27")
+        self.assertEqual(len(report["espn_added"]), 4)
+        self.assertEqual(report["unresolved"], [])
+        published = [g for g in games if valid_matchup(g)]
+        self.assertEqual(sorted({g["game_date"] for g in published})[:2], [current, following])
+        actual = {g["game_id"]: g for g in published}
+        self.assertEqual(actual["espn:401000001"]["game_datetime_utc"], "2026-12-05T00:00:00Z")
+        self.assertEqual(actual["espn:401000002"]["game_datetime_utc"], "2026-12-05T02:30:00Z")
+        self.assertIsNone(actual["espn:401000001"]["nba_game_id"])
+        self.assertEqual(actual["espn:401000001"]["game_id_source"], "ESPN")
+        again = reconcile(published, verified, today, lambda wanted: {}, fallback_season="2026-27")
+        self.assertEqual(again["espn_added"], [])
+        self.assertEqual(len(published), 5)
+
+    def test_espn_fallback_does_not_duplicate_conflicts(self):
+        games = [game("0022601201", "PHI", "ATL", D2)]
+        report = reconcile(games, {D1: [event("401000001", "PHI", "ATL")], D2: None},
+                           TODAY, lambda wanted: {}, fallback_season="2026-27")
+        self.assertEqual(report["espn_added"], [])
+        self.assertEqual(len(games), 1)
+
+    def test_espn_fallback_does_not_add_unconfirmed_teams_or_times(self):
+        payload = {"events": [{"id": "401000001", "season": {"type": 2}, "competitions": [{
+            "date": "2026-12-03T01:00Z", "timeValid": False, "status": {"type": {"state": "pre"}},
+            "competitors": [{"homeAway": "away", "team": {"abbreviation": "PHI"}},
+                            {"homeAway": "home", "team": {"abbreviation": "ATL"}}]}]}]}
+        self.assertIsNone(parse_scoreboard(payload, TODAY))
+        payload["events"][0]["competitions"][0]["timeValid"] = True
+        payload["events"][0]["competitions"][0]["competitors"][0]["team"]["abbreviation"] = "NAN"
+        self.assertIsNone(parse_scoreboard(payload, TODAY))
+
     def test_invalid_feed_and_espn_aliases(self):
         self.assertIsNone(parse_scoreboard({}, TODAY))
         self.assertEqual(parse_scoreboard({"events": []}, TODAY), [])
