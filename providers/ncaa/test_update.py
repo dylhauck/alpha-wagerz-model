@@ -63,6 +63,30 @@ class CollegeTests(unittest.TestCase):
         football,_=train("football",games)
         self.assertIsNone(football("3","4","1H",True))
 
+    def test_college_market_probabilities_and_period_audit(self):
+        from providers.ncaa.update import add_moneyline_probabilities, college_market_snapshot, missing_college_periods
+        market={"moneyline":{"away":-103,"home":-119}}
+        add_moneyline_probabilities(market)
+        self.assertAlmostEqual(market["moneyline"]["away_no_vig_probability"],.4828745129939633)
+        self.assertAlmostEqual(market["moneyline"]["home_no_vig_probability"],.5171254870060367)
+        invalid={"moneyline":{"away":0,"home":-119}}
+        add_moneyline_probabilities(invalid)
+        self.assertNotIn("away_no_vig_probability",invalid["moneyline"])
+        payload={"bookmakers":{"Fanatics":[
+            {"name":"ML 1Q","odds":[{"away":-115,"home":-115}]},
+            {"name":"Totals 2Q","odds":[{"hdp":7.5,"over":-110,"under":-110}]},
+            {"name":"ML 2H","odds":[{"away":-110,"home":-110,"draw":250}]}
+        ],"OtherBook":[{"name":"Totals 4Q","odds":[{"hdp":7.5,"over":-110,"under":-110}]}]}}
+        full,periods,quotes,audit=college_market_snapshot("football",payload,["Fanatics"])
+        self.assertEqual(periods["Q2"]["total"]["line"],7.5)
+        self.assertIn("Q1",periods)
+        self.assertNotIn("2H",periods)
+        self.assertNotIn("Q4",periods)
+        self.assertNotIn("OtherBook",audit)
+        self.assertIn("ML 2H",audit["Fanatics"]["names"])
+        self.assertIn("2H",missing_college_periods("football",periods))
+        self.assertEqual(audit["Fanatics"]["periods"]["Q2"],["total"])
+
     def test_ats_table(self):
         header="<h1>NCAA Basketball Team ATS Trends - All Games, 2026-2027</h1><table><tr><th>Team</th><th>ATS Record</th><th>Cover %</th></tr>"
         rows="".join(f"<tr><td>School {i}</td><td>5-3-1</td><td>62.5%</td></tr>" for i in range(101))

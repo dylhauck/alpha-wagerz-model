@@ -341,11 +341,54 @@ def college_league(cfg,event):
             return True
     return False
 
+def market_families(market):
+    return sorted(k for k in ("moneyline","spread","total","team_totals") if market.get(k))
+
+
+def college_market_snapshot(sport,item,books):
+    from providers.nba import nba_live_markets as shared
+    from providers.ufc.markets import snapshot_books
+    full_game={};periods={};quotes=[];audit={}
+    for book,items in snapshot_books(item).items():
+        if norm(book) not in {norm(b) for b in books}:continue
+        if sport=="football":
+            from providers.touchdown_markets import parse_anytime
+            quotes.extend(parse_anytime(book,items))
+        full,parts=shared.parse_team(book,items)
+        full_game=shared.merge_market(full_game,full)
+        for p,m in parts.items():
+            if p in CONFIG[sport]["periods"] and market_families(m):
+                periods[p]=shared.merge_market(periods.get(p),m)
+        audit[book]={"names":sorted({shared.market_name(m) for m in items})[:150],
+                     "full_game":market_families(full),
+                     "periods":{p:market_families(m) for p,m in parts.items() if market_families(m)}}
+    return full_game,periods,quotes,audit
+
+
+def missing_college_periods(sport,periods):
+    return [p for p in CONFIG[sport]["periods"]
+            if not all((periods.get(p) or {}).get(k) for k in ("moneyline","spread","total"))]
+
+
+def add_moneyline_probabilities(market):
+    """Two-sided, same-market no-vig probability, not an Alpha prediction."""
+    ml=market.get("moneyline")
+    if not isinstance(ml,dict):return
+    def implied(price):
+        v=number(price)
+        if v is None or abs(v)<100:return None
+        return 100/(100+v) if v>0 else -v/(100-v)
+    away,home=implied(ml.get("away")),implied(ml.get("home"))
+    if away is None or home is None:return
+    ml.update(away_implied_probability=away,home_implied_probability=home,
+              away_no_vig_probability=away/(away+home),home_no_vig_probability=home/(away+home))
+
+
 def market_rows(sport,games,teams):
     from providers.bookmakers import configured_books
     from providers.nba import nba_live_markets as shared
     from providers.odds_bulk import fetch_many
-    from providers.ufc.markets import event_participants,event_stamp,snapshot_books
+    from providers.ufc.markets import event_participants,event_stamp
     cfg=CONFIG[sport];key=os.getenv("ODDS_API_IO_KEY")
     if not key or not games:return [],{"status":"no_key_or_games"}
     books=configured_books()
@@ -374,22 +417,42 @@ def market_rows(sport,games,teams):
             if len(matches)==1:targets[next(iter(matches))]=g
         snapshots=fetch_many(targets,lambda eid:shared.api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":",".join(books)}),
             lambda ids:shared.api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":",".join(books)}),workers=3)
-        rows=[]
+        rows=[];market_audit={};retry_count=0
+        # At most four additional single-event requests, football only, to
+        # distinguish incomplete bulk results from unavailable book markets.
         for eid,g in targets.items():
             item=snapshots.get(eid,{})
             if not isinstance(item,dict) or str(item.get("id",item.get("eventId","")))!=eid or item.get("status") not in (None,"pending"):continue
-            row={"game_id":g["game_id"],"away_team":g["away_team"],"home_team":g["home_team"],"full_game":{},"periods":{}}
-            for book,items in snapshot_books(item).items():
-                if norm(book) not in {norm(b) for b in books}:continue
-                if sport=="football":
-                    from providers.touchdown_markets import parse_anytime
-                    row.setdefault("anytime_td_quotes",[]).extend(parse_anytime(book,items))
-                full,periods=shared.parse_team(book,items)
-                row["full_game"]=shared.merge_market(row["full_game"],full)
-                for p,m in periods.items():
-                    if p in cfg["periods"]:row["periods"][p]=shared.merge_market(row["periods"].get(p),m)
+            full,periods,quotes,audit=college_market_snapshot(sport,item,books)
+            diagnostic={"bulk":audit,"missing_before_retry":missing_college_periods(sport,periods)}
+            if sport=="football" and diagnostic["missing_before_retry"] and retry_count<4:
+                retry_count+=1
+                try:
+                    fresh=shared.api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":",".join(books)})
+                    if isinstance(fresh,dict) and isinstance(fresh.get("data"),dict):fresh=fresh["data"]
+                    if not isinstance(fresh,dict) or str(fresh.get("id",fresh.get("eventId","")))!=eid or fresh.get("status") not in (None,"pending"):
+                        raise ValueError("Unverified single-event snapshot")
+                    fresh_full,fresh_periods,fresh_quotes,fresh_audit=college_market_snapshot(sport,fresh,books)
+                    diagnostic["single"]=fresh_audit
+                    # Preserve complete existing two-sided markets. Fill only
+                    # missing families from the independently verified event.
+                    full=shared.merge_market(full,fresh_full)
+                    for p,m in fresh_periods.items():
+                        periods[p]=shared.merge_market(periods.get(p),m)
+                    if not quotes:quotes=fresh_quotes
+                except Exception as exc:
+                    diagnostic["single_error"]=type(exc).__name__
+            diagnostic["missing_after_retry"]=missing_college_periods(sport,periods)
+            diagnostic["configured_books"]=books
+            market_audit[str(g["game_id"])]=diagnostic
+            add_moneyline_probabilities(full)
+            row={"game_id":g["game_id"],"away_team":g["away_team"],"home_team":g["home_team"],
+                 "full_game":full,"periods":periods}
+            if sport=="football":row["anytime_td_quotes"]=quotes
             rows.append(row)
-        return rows,{"status":"ok" if any(r["full_game"] or r["periods"] for r in rows) else "no_quotes","matched":len(targets),"market_games":len(rows),"event_leagues":dict(leagues)}
+        return rows,{"status":"ok" if any(market_families(r["full_game"]) or r["periods"] for r in rows) else "no_quotes",
+                     "matched":len(targets),"market_games":len(rows),"event_leagues":dict(leagues),
+                     "single_event_retries":retry_count,"period_market_audit":market_audit}
     except Exception as e:
         return [],{"status":"provider_error","error":type(e).__name__}
 
@@ -497,6 +560,7 @@ def run(sport):
                 "periods":{("1st Half" if k=="1H" else "2nd Half" if k=="2H" else k):
                     {"away_points":v["away_score"],"home_points":v["home_score"],"away_win_probability":v["away_win_probability"]/100,
                      "home_win_probability":v["home_win_probability"]/100,"sample_games":v["sample_games"],
+                     "margin_sd":v["margin_sd"],"total_sd":v["total_sd"],"validation_samples":v["validation_samples"],
                      **({"method":v["method"],"half_share_samples":v["half_share_samples"]} if v.get("method")=="full_game_half_share" else {})} for k,v in periods.items()}})
         for r in mrows:
             f=r["full_game"];sp=f.get("spread") or {};tot=f.get("total") or {}
