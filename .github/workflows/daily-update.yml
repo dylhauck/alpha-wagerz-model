@@ -442,3 +442,9 @@ jobs:
     with:
       publish: true
     secrets: inherit
+
+  mls-update:
+    uses: ./.github/workflows/mls-bootstrap.yml
+    with:
+      publish: true
+    secrets: inherit

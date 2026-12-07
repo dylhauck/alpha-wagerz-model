@@ -1,0 +1,63 @@
+name: MLS Data Bootstrap
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+  push:
+    paths:
+      - 'providers/mls/**'
+      - '.github/workflows/mls-bootstrap.yml'
+jobs:
+  mls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: alpha-wagerz-mls
+      cancel-in-progress: false
+    env:
+      ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
+      ODDS_API_IO_BOOKMAKERS: "FanDuel,DraftKings,bet365 NJ,BetRivers,Fanatics"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: dylhauck/alpha-wagerz-web
+          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
+          path: website
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests python-dotenv
+      - uses: actions/cache@v4
+        with:
+          path: data/cache/mls
+          key: mls-history-v1-${{ github.run_id }}
+          restore-keys: mls-history-v1-
+      - run: python -m unittest providers.mls.test_update
+      - run: |
+          python -m providers.mls.update
+          mkdir -p website/public/data/mls
+          cp -r data/processed/mls/. website/public/data/mls/
+      - name: Verify and publish MLS only
+        if: github.ref_name == 'main' && (inputs.publish == true || github.event_name == 'push')
+        working-directory: website
+        run: |
+          git config user.name "Alpha Wagerz Automation"
+          git config user.email "actions@github.com"
+          git add public/data/mls
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Automated MLS data update"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 2
+          done
+          exit 1
