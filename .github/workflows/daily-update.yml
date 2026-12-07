@@ -2,21 +2,32 @@ name: Alpha Wagerz Daily Update
 
 on:
   schedule:
-    # Run the single full-update workflow at 2:00 AM Central daily.
     - cron: "0 2 * * *"
       timezone: "America/Chicago"
-
   workflow_dispatch:
 
-jobs:
-  daily-update:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    concurrency:
-      group: alpha-wagerz-daily-${{ github.ref_name }}
-      cancel-in-progress: false
+# Keep daily runs from overlapping, including the previous combined job.
+concurrency:
+  group: alpha-wagerz-daily-${{ github.ref_name }}
+  cancel-in-progress: false
 
+permissions:
+  contents: read
+
+jobs:
+  sport-update:
+    name: ${{ matrix.sport }} update
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.sport == 'mlb' && 180 || 40 }}
+    strategy:
+      fail-fast: false
+      # Limit concurrent providers on the shared Odds-API.io account.
+      max-parallel: 3
+      matrix:
+        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls]
     env:
+      SPORT: ${{ matrix.sport }}
+      ALPHA_WAGERZ_STRICT_SPORT: '1'
       ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
       ODDS_API_IO_BOOKMAKERS: "FanDuel,DraftKings,bet365 NJ,BetRivers,Fanatics"
       # GitHub-hosted runners often cannot reach stats.nba.com reliably.
@@ -36,37 +47,43 @@ jobs:
       AWS_REQUEST_CHECKSUM_CALCULATION: when_required
       AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
 
+
     steps:
       - name: Checkout model repository
         uses: actions/checkout@v6
         with:
           repository: dylhauck/alpha-wagerz-model
-          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
-          path: alpha-wagerz-model
+          path: ${{ matrix.sport == 'mls' && '.' || 'alpha-wagerz-model' }}
           fetch-depth: 1
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Checkout website repository
         uses: actions/checkout@v6
         with:
           repository: dylhauck/alpha-wagerz-web
           token: ${{ secrets.ALPHA_WAGERZ_PAT }}
-          path: alpha-wagerz-web
+          path: ${{ matrix.sport == 'mls' && 'website' || 'alpha-wagerz-web' }}
           fetch-depth: 1
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-          cache: "pip"
-          cache-dependency-path: alpha-wagerz-model/requirements.txt
+          cache: pip
+          cache-dependency-path: ${{ matrix.sport == 'mls' && 'requirements.txt' || 'alpha-wagerz-model/requirements.txt' }}
 
-      - name: Install Python dependencies
+      - name: Install core Python dependencies
+        if: ${{ !startsWith(matrix.sport, 'ncaa-') && matrix.sport != 'mls' }}
         working-directory: alpha-wagerz-model
-        run: |
-          python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt
+
+      - name: Install NCAA and MLS dependencies
+        if: ${{ startsWith(matrix.sport, 'ncaa-') || matrix.sport == 'mls' }}
+        run: python -m pip install pandas numpy pyarrow requests python-dotenv scipy
 
       - name: Check whether MLB needs the Statcast master
+        if: ${{ matrix.sport == 'mlb' }}
         id: mlb_statcast_needed
         run: |
           python - <<'PY'
@@ -99,7 +116,7 @@ jobs:
 
       - name: Download Statcast master from R2
         id: statcast_restore
-        if: steps.mlb_statcast_needed.outputs.required != 'false'
+        if: ${{ matrix.sport == 'mlb' && (steps.mlb_statcast_needed.outputs.required != 'false') }}
         continue-on-error: true
         run: |
           mkdir -p alpha-wagerz-model/data/raw/mlb/statcast
@@ -188,6 +205,7 @@ jobs:
           ls -lh "$master"
 
       - name: Create Google credentials file
+        if: ${{ matrix.sport == 'mlb' }}
         working-directory: alpha-wagerz-model
         env:
           GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
@@ -196,6 +214,7 @@ jobs:
           printf '%s' "$GOOGLE_CREDENTIALS_JSON" > config/google_credentials.json
 
       - name: Restore NBA fallbacks
+        if: ${{ matrix.sport == 'nba' }}
         run: |
           mkdir -p alpha-wagerz-model/data/processed/nba/next
 
@@ -238,14 +257,16 @@ jobs:
           test -s alpha-wagerz-model/data/processed/nba/team_stats.json
 
           echo "Complete NBA fallback state restored."
-          
+
       - name: Restore cached NBA quarter history
+        if: ${{ matrix.sport == 'nba' }}
         uses: actions/cache@v4
         with:
           path: alpha-wagerz-model/data/processed/nba/historical_quarters_2025-26.json
           key: nba-quarter-history-2025-26-${{ hashFiles('alpha-wagerz-model/model/nba/build_nba_period_projections.py') }}
 
       - name: Restore NHL historical period scoring cache
+        if: ${{ matrix.sport == 'nhl' }}
         uses: actions/cache/restore@v4
         with:
           path: alpha-wagerz-model/data/processed/nhl/period_score_cache.json
@@ -254,6 +275,7 @@ jobs:
             nhl-period-scores-
 
       - name: Restore UFC historical data
+        if: ${{ matrix.sport == 'ufc' }}
         uses: actions/cache/restore@v4
         with:
           path: alpha-wagerz-model/data/cache/ufc
@@ -262,6 +284,7 @@ jobs:
             ufc-history-v2-
 
       - name: Restore WNBA historical data
+        if: ${{ matrix.sport == 'wnba' }}
         uses: actions/cache/restore@v4
         with:
           path: alpha-wagerz-model/data/cache/wnba
@@ -269,19 +292,54 @@ jobs:
           restore-keys: |
             wnba-history-v1-
 
-      - name: Run Alpha Wagerz full update
+      - name: Restore college basketball and football historical data
+        if: ${{ matrix.sport == 'ncaa-basketball' || matrix.sport == 'ncaa-football' }}
+        uses: actions/cache@v4
+        with:
+          path: alpha-wagerz-model/data/cache/ncaa
+          key: ncaa-daily-${{ matrix.sport }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ncaa-daily-${{ matrix.sport }}-
+            ncaa-bootstrap-
+
+      - name: Restore college baseball historical data
+        if: matrix.sport == 'ncaa-baseball'
+        uses: actions/cache@v4
+        with:
+          path: alpha-wagerz-model/data/cache/ncaa/baseball
+          key: ncaa-baseball-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ncaa-baseball-
+
+      - name: Restore MLS historical data
+        if: matrix.sport == 'mls'
+        uses: actions/cache@v4
+        with:
+          path: data/cache/mls
+          key: mls-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mls-history-v1-
+
+      - name: Run selected core sport pipeline
         id: full_update
+        if: ${{ !startsWith(matrix.sport, 'ncaa-') && matrix.sport != 'mls' }}
         working-directory: alpha-wagerz-model
         env:
-          ALPHA_WAGERZ_SKIP_MLB: ${{ steps.statcast_restore.outcome == 'failure' && '1' || '0' }}
+          STATCAST_RESTORE: ${{ steps.statcast_restore.outcome }}
         run: |
-          python -m unittest providers.nba.test_schedule_reconcile
-          python -u -m scripts.run_full_update
+          if [ "$SPORT" = mlb ] && [ "$STATCAST_RESTORE" = failure ]; then
+            echo "::error::Statcast restore failed; preserving previous MLB data."
+            exit 1
+          fi
+          if [ "$SPORT" = nba ]; then
+            python -m unittest providers.nba.test_schedule_reconcile
+          fi
+          case "$SPORT" in
+            nhl|wnba) timeout --kill-after=15s 360s python -u -m pipeline.full_update --sport "$SPORT" ;;
+            ufc) timeout --kill-after=15s 150s python -u -m pipeline.full_update --sport "$SPORT" ;;
+            *) python -u -m pipeline.full_update --sport "$SPORT" ;;
+          esac
 
-      # Refresh the four verified recovery targets together. The existing
-      # current/next slate gap-fill and cache merge run once for the batch.
       - name: Refresh Houston, San Antonio, New Orleans and Lakers matchup history
-        if: steps.full_update.outcome == 'success'
+        if: ${{ matrix.sport == 'nba' && (steps.full_update.outcome == 'success') }}
         working-directory: alpha-wagerz-model
         timeout-minutes: 20
         env:
@@ -289,102 +347,128 @@ jobs:
           NBA_MATCHUPS_TEAM: 'HOU,SAS,NOP,LAL'
         run: python -u -m model.nba.player_matchups
 
+      - name: Run NCAA basketball or football
+        if: ${{ matrix.sport == 'ncaa-basketball' || matrix.sport == 'ncaa-football' }}
+        working-directory: alpha-wagerz-model
+        run: |
+          python -m unittest providers.ncaa.test_update
+          python -u -m providers.ncaa.update "${SPORT#ncaa-}"
+
+      - name: Verify NCAA feed contracts
+        if: ${{ matrix.sport == 'ncaa-basketball' || matrix.sport == 'ncaa-football' }}
+        working-directory: alpha-wagerz-web
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          for sport in (os.environ["SPORT"].removeprefix("ncaa-"),):
+              root = Path("public/data/ncaa") / sport
+              status = json.loads((root / "model_status.json").read_text())
+              assert status["league"] == "NCAA " + sport.title()
+              assert status["history_games"] > 0
+              players = json.loads((root / "player_stats.json").read_text())
+              assert isinstance(players["players"], list)
+              for player in players["players"]:
+                  assert player["player_id"] and player["last_appearance_date"]
+                  assert player["career"]["games"] > 0
+              for folder in (root, root / "next"):
+                  slate = json.loads((folder / "slate.json").read_text())
+                  projections = json.loads((folder / "betting_projections.json").read_text())
+                  assert {g["game_id"] for g in slate["games"]} == {g["game_id"] for g in projections["games"]}
+                  if sport == "basketball":
+                      for file in ("player_matchups.json", "first_basket.json"):
+                          details = json.loads((folder / file).read_text())
+                          assert {g["game_id"] for g in details["games"]} == {g["game_id"] for g in slate["games"]}
+                          if file == "first_basket.json":
+                              for game in details["games"]:
+                                  if game["status"] == "estimated":
+                                      assert len(game["players"]) == 10
+                                      assert len({p["player_id"] for p in game["players"]}) == 10
+                                      assert all(0 <= p["probability"] <= 100 for p in game["players"])
+                                      assert abs(sum(p["probability"] for p in game["players"]) + game["other_player_probability"] - 100) < .001
+                  for game in projections["games"]:
+                      assert set(game["periods"]) <= ({"1H","2H"} if sport == "basketball" else {"Q1","Q2","Q3","Q4","1H","2H"})
+                      if game["model"]:
+                          assert abs(game["model"]["away_win_probability"] + game["model"]["home_win_probability"] - 100) < .001
+          PY
+
+      - name: Test NCAA baseball and generate feeds
+        if: ${{ matrix.sport == 'ncaa-baseball' }}
+        working-directory: alpha-wagerz-model
+        run: |
+          python -m unittest providers.ncaa.test_baseball
+          python -u -m providers.ncaa.baseball
+
+      - name: Verify NCAA baseball feeds
+        if: ${{ matrix.sport == 'ncaa-baseball' }}
+        working-directory: alpha-wagerz-web
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('public/data/ncaa/baseball')
+          def load(p): return json.loads((root/p).read_text())
+          status = load('model_status.json')
+          assert status['history_games'] > 100
+          for file in ('hitters.json','pitchers.json'):
+              rows = load(file)['players']
+              assert rows and all(p['player_id'] and p['team_id'] and p['games'] > 0 for p in rows)
+          for folder in ('','next/'):
+              slate = load(folder+'slate.json')['games']
+              proj = load(folder+'betting_projections.json')['games']
+              assert {g['game_id'] for g in slate} == {g['game_id'] for g in proj}
+              for g in proj:
+                  m = g['model']
+                  if m: assert abs(m['away_win_probability'] + m['home_win_probability'] - 100) < .001
+          PY
+
+      - name: Run MLS pipeline and verify feed contracts
+        if: matrix.sport == 'mls'
+        env:
+          MLS_FULL_BACKFILL: 'false'
+        run: |
+          python -m unittest providers.mls.test_update
+          python -u -m providers.mls.update
+          mkdir -p website/public/data/mls
+          cp -r data/processed/mls/. website/public/data/mls/
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for folder in (Path("website/public/data/mls"), Path("website/public/data/mls/next")):
+              data = json.loads((folder / "slate.json").read_text())
+              assert data["schedule_status"] == "ok"
+              assert isinstance(data["teams"], list) and data["teams"]
+              assert isinstance(data["games"], list)
+              assert len({g["game_id"] for g in data["games"]}) == len(data["games"])
+              for game in data["games"]:
+                  assert isinstance(game["scorers"], list)
+                  assert isinstance(game["picks"], list)
+          PY
+
       - name: Save WNBA historical data
-        if: always()
+        if: ${{ matrix.sport == 'wnba' && (always()) }}
         uses: actions/cache/save@v4
         with:
           path: alpha-wagerz-model/data/cache/wnba
           key: wnba-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save UFC historical data
-        if: always()
+        if: ${{ matrix.sport == 'ufc' && (always()) }}
         uses: actions/cache/save@v4
         with:
           path: alpha-wagerz-model/data/cache/ufc
           key: ufc-history-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save NHL historical period scoring cache
-        if: always()
+        if: ${{ matrix.sport == 'nhl' && (always()) }}
         uses: actions/cache/save@v4
         with:
           path: alpha-wagerz-model/data/processed/nhl/period_score_cache.json
           key: nhl-period-scores-${{ github.run_id }}
 
-      - name: Commit updated model data
-        if: github.ref_name == 'main'
-        working-directory: alpha-wagerz-model
-        run: |
-          git config user.name "Alpha Wagerz Automation"
-          git config user.email "actions@github.com"
-          git add -A
-
-          git reset -- \
-            data/raw/mlb/statcast/statcast_longterm.csv \
-            data/raw/mlb/statcast/statcast_season.csv \
-            data/raw/mlb/statcast/statcast_last_30_days.csv \
-            data/raw/mlb/statcast/statcast_master_metadata.txt \
-            2>/dev/null || true
-
-          if git diff --cached --quiet; then
-            echo "No model repository changes."
-          else
-            git commit -m "Automated daily Alpha Wagerz update"
-            # Another run/developer may have advanced main since checkout.
-            # Rebase only the newly generated commit; never force-push.
-            for attempt in 1 2 3 4 5; do
-              git fetch origin main
-              git rebase origin/main || {
-                git rebase --abort || true
-                echo "::error::Model data conflicts with updated main; refusing to overwrite changes."
-                exit 1
-              }
-              if git push origin HEAD:main; then
-                echo "Model data published."
-                break
-              fi
-              if [ "$attempt" -eq 5 ]; then
-                echo "::error::Model push failed after 5 safe attempts."
-                exit 1
-              fi
-              sleep 2
-            done
-          fi
-
-      - name: Commit updated website data
-        if: github.ref_name == 'main'
-        working-directory: alpha-wagerz-web
-        run: |
-          git config user.name "Alpha Wagerz Automation"
-          git config user.email "actions@github.com"
-          git add -A
-
-          if git diff --cached --quiet; then
-            echo "No website repository changes."
-          else
-            git commit -m "Automated daily Alpha Wagerz data update"
-            # Preserve website commits made after checkout (including UFC).
-            # Rebase data only, reject conflicts and never force-push.
-            for attempt in 1 2 3 4 5; do
-              git fetch origin main
-              git rebase origin/main || {
-                git rebase --abort || true
-                echo "::error::Website data conflicts with updated main; refusing to overwrite changes."
-                exit 1
-              }
-              if git push origin HEAD:main; then
-                echo "Website data published."
-                break
-              fi
-              if [ "$attempt" -eq 5 ]; then
-                echo "::error::Website push failed after 5 safe attempts."
-                exit 1
-              fi
-              sleep 2
-            done
-          fi
-
       - name: Save updated Statcast master to R2
-        if: ${{ always() && github.ref_name == 'main' && steps.statcast_restore.outcome == 'success' && steps.full_update.outcome == 'success' }}
+        if: ${{ always() && matrix.sport == 'mlb' && github.ref_name == 'main' && steps.statcast_restore.outcome == 'success' && steps.full_update.outcome == 'success' }}
         continue-on-error: true
         env:
           RESTORED_MASTER_SIZE: ${{ steps.statcast_restore.outputs.master_size }}
@@ -430,21 +514,156 @@ jobs:
 
           echo "Updated Statcast master and metadata saved to R2."
 
-      - name: Report incomplete MLB refresh after publishing other sports
-        if: ${{ always() && steps.statcast_restore.outcome == 'failure' }}
+      - name: Stage verified sport changes for central publishing
         run: |
-          echo "::error::MLB was not refreshed because the Statcast master could not be restored. Other sports were allowed to run; check the publishing steps for their results."
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sport-patch"
+          target="$RUNNER_TEMP/sport-patch"
+          : > "$target/model.patch"
+          if [ "$SPORT" = mls ]; then
+            web=website
+            path=public/data/mls
+          else
+            web=alpha-wagerz-web
+            case "$SPORT" in
+              ncaa-*) path="public/data/ncaa/${SPORT#ncaa-}" ;;
+              *)
+                path="public/data/$SPORT"
+                # Preserve model data tracked by the original daily workflow,
+                # but never package the large external Statcast master.
+                git -C alpha-wagerz-model add -A -- data ':(exclude,glob)data/raw/mlb/statcast/**'
+                git -C alpha-wagerz-model diff --cached --binary --full-index > "$target/model.patch"
+                ;;
+            esac
+          fi
+          test -d "$web/$path"
+          git -C "$web" add -A -- "$path"
+          git -C "$web" diff --cached --binary --full-index > "$target/web.patch"
+
+      - name: Upload sport changes
+        uses: actions/upload-artifact@v4
+        with:
+          name: sport-patch-${{ matrix.sport }}
+          path: ${{ runner.temp }}/sport-patch/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    name: Verify & Publish
+    needs: sport-update
+    if: ${{ always() && !cancelled() && github.ref_name == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout current model main
+        uses: actions/checkout@v6
+        with:
+          repository: dylhauck/alpha-wagerz-model
+          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
+          path: alpha-wagerz-model
+          ref: main
+          fetch-depth: 0
+
+      - name: Checkout current website main
+        uses: actions/checkout@v6
+        with:
+          repository: dylhauck/alpha-wagerz-web
+          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
+          path: alpha-wagerz-web
+          ref: main
+          fetch-depth: 0
+
+      - name: Download successful sport changes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sport-patch-*
+          path: sport-patches
+
+      - name: Verify and combine successful sports
+        id: combine
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+          from pathlib import Path
+
+          sports = ("nba", "nfl", "nhl", "mlb", "ufc", "wnba", "ncaa-basketball",
+                    "ncaa-football", "ncaa-baseball", "mls")
+          repos = {"model": "alpha-wagerz-model", "web": "alpha-wagerz-web"}
+          missing = []
+          accepted = []
+
+          def git(repo, *args):
+              return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+
+          for sport in sports:
+              root = Path("sport-patches") / ("sport-patch-" + sport)
+              patches = {kind: (root / (kind + ".patch")).resolve() for kind in repos}
+              if not all(p.is_file() for p in patches.values()):
+                  missing.append(sport)
+                  print(f"::warning::{sport}: no successful job artifact; retaining previous data.")
+                  continue
+              pending = []
+              for kind, patch in patches.items():
+                  if not patch.stat().st_size:
+                      continue
+                  repo = repos[kind]
+                  if git(repo, "apply", "--check", "--index", str(patch)).returncode == 0:
+                      pending.append((repo, patch))
+                  elif git(repo, "apply", "--check", "--reverse", "--index", str(patch)).returncode == 0:
+                      print(f"{sport}: {kind} changes already published.")
+                  else:
+                      missing.append(sport)
+                      print(f"::warning::{sport}: {kind} patch conflicts with newer data; not overwriting it.")
+                      break
+              else:
+                  for repo, patch in pending:
+                      result = git(repo, "apply", "--index", str(patch))
+                      if result.returncode:
+                          raise RuntimeError(f"{sport}: unexpected patch failure: {result.stderr}")
+                  accepted.append(sport)
+                  continue
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("missing=" + ",".join(missing) + "\n")
+              output.write("accepted=" + ",".join(accepted) + "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Alpha Wagerz daily publication\n\n")
+              summary.write("Verified: " + (", ".join(accepted) or "none") + "\n\n")
+              summary.write("Not refreshed: " + (", ".join(missing) or "none") + "\n")
+          PY
+
+      - name: Publish combined model and website data
+        run: |
+          set -euo pipefail
+          for repo in alpha-wagerz-model alpha-wagerz-web; do
+            (
+              cd "$repo"
+              git config user.name "Alpha Wagerz Automation"
+              git config user.email "actions@github.com"
+              if git diff --cached --quiet; then
+                echo "$repo: no changes."
+                exit 0
+              fi
+              git commit -m "Automated daily Alpha Wagerz sport updates"
+              for attempt in 1 2 3 4 5; do
+                git fetch origin main
+                git rebase origin/main || {
+                  git rebase --abort
+                  echo "::error::$repo changed during publication; refusing to overwrite."
+                  exit 1
+                }
+                if git push origin HEAD:main; then exit 0; fi
+                sleep 2
+              done
+              exit 1
+            )
+          done
+
+      - name: Report incomplete refresh after publishing successful sports
+        if: ${{ steps.combine.outputs.missing != '' || needs.sport-update.result != 'success' }}
+        env:
+          MISSING: ${{ steps.combine.outputs.missing }}
+        run: |
+          echo "::error::One or more sport jobs were incomplete: $MISSING. Verified sports were published; rerun failed jobs to recover."
           exit 1
-
-  # Independent college refresh: runs alongside the existing sports.
-  ncaa-update:
-    uses: ./.github/workflows/ncaa-bootstrap.yml
-    with:
-      publish: true
-    secrets: inherit
-
-  mls-update:
-    uses: ./.github/workflows/mls-bootstrap.yml
-    with:
-      publish: true
-    secrets: inherit
