@@ -277,17 +277,52 @@ def aggregate_players(rows):
         out.append(r)
     return out
 
+def roster_ids(payload):
+    """Read ESPN flat athletes, position groups and nested athlete entries."""
+    ids=set()
+    def walk(entries):
+        if not isinstance(entries,list):return
+        for entry in entries:
+            if not isinstance(entry,dict):continue
+            children=entry.get("items") or entry.get("athletes") or entry.get("players")
+            if isinstance(children,list):
+                walk(children);continue
+            a=entry.get("athlete") or entry.get("player") or entry
+            if isinstance(a,dict) and a.get("id"):ids.add(str(a["id"]))
+    walk(payload.get("athletes") or payload.get("roster") or payload.get("players"))
+    return ids
+
 def roster(teams,ids):
     def one(tid):
-        try:
-            payload=get(f"teams/{tid}/roster")
-            entries=payload.get("athletes",[])
-            flat=[]
-            for a in entries:
-                flat.extend(a.get("items",[])) if isinstance(a.get("items"),list) else flat.append(a)
-            return tid,{str(a["id"]) for a in flat if a.get("id")}
+        if norm(teams[tid]["name"]).startswith("tbd"):return tid,set()
+        try:return tid,roster_ids(get(f"teams/{tid}/roster"))
         except Exception:return tid,set()
     with ThreadPoolExecutor(max_workers=5) as pool:return dict(pool.map(one,ids))
+
+def graph_scorers(g,players,rosters,reports,latest_reports,market):
+    """Historical appearance scoring estimates, not confirmed lineup probabilities."""
+    result=[]
+    tids=(g["away_team_id"],g["home_team_id"])
+    for r in players:
+        tid=r["team_id"]
+        if tid not in tids or r["player_id"] not in rosters.get(tid,set()) or r["goals_samples"]<5:continue
+        current=reports.get(tid)
+        prior=latest_reports.get(tid)
+        # Current dated reports override older official rows for the same player.
+        def matches_player(x):
+            return (str(x["player_id"])==r["player_id"] if x.get("player_id")
+                    else norm(x.get("player"))==norm(r["player"]))
+        matched=[x for x in (current or []) if matches_player(x)]
+        if not matched:matched=[x for x in (prior or []) if matches_player(x)]
+        if any(norm(x["status"]) not in ("available","active","probable") for x in matched):continue
+        # Missing injury coverage is not a reason to erase verified historical data.
+        p=(r["scoring_games"]+.5)/(r["goals_samples"]+1)
+        quotes=[q for q in market.get("Full Game",{}).get("scorers",[]) if norm(q["player"])==norm(r["player"])]
+        same=[x for x in players if x["team_id"] in tids and norm(x["player"])==norm(r["player"])]
+        quote=max(quotes,key=lambda x:x["odds"]) if quotes and len(same)==1 else {}
+        result.append({**r,"probability":p,"odds":quote.get("odds"),
+                       "availability_status":"reported" if matched and current and any(matches_player(x) for x in current) else "unconfirmed"})
+    return sorted(result,key=lambda x:-x["probability"])
 
 def parse_markets(book,items):
     from providers.nba.nba_live_markets import american,rows,market_name
@@ -453,23 +488,13 @@ def run():
     for idx,slate in enumerate(slates):
         out=[]
         for g in slate:
-            projections={p:m for p in PERIODS if (m:=forecast(g,p)) is not None}; market=odds.get(g["game_id"],{});scorers=[]
-            for r in player_seasons[str(today.year)]:
-                tid=r["team_id"]
-                if tid not in (g["away_team_id"],g["home_team_id"]) or r["player_id"] not in rosters.get(tid,set()) or r["goals_samples"]<5:continue
-                report=reports.get(tid)
-                if report is None or any(x["player_id"]==r["player_id"] and norm(x["status"]) not in ("available","active","probable") for x in report):continue
-                # Observed goal frequency, not assumed projected starting XI.
-                p=(r["scoring_games"]+.5)/(r["goals_samples"]+1)
-                matches=[q for q in market.get("Full Game",{}).get("scorers",[]) if norm(q["player"])==norm(r["player"])]
-                same=[x for x in player_seasons[str(today.year)] if x["team_id"] in (g["away_team_id"],g["home_team_id"]) and norm(x["player"])==norm(r["player"])]
-                quote=max(matches,key=lambda x:x["odds"]) if matches and len(same)==1 else {}
-                scorers.append({**r,"probability":p,"odds":quote.get("odds")})
+            projections={p:m for p in PERIODS if (m:=forecast(g,p)) is not None}; market=odds.get(g["game_id"],{})
+            scorers=graph_scorers(g,player_seasons[str(today.year)],rosters,reports,latest_reports,market)
             h2h=[x for x in reversed(history) if {x["away_team_id"],x["home_team_id"]}=={g["away_team_id"],g["home_team_id"]}][:10]
             # Player props are not published as picks until matchup-calibrated and settlement validated.
             picks=candidates(g,projections.get("Full Game"),market.get("Full Game",{}),[])
             out.append({**g,"projections":projections,"markets":market,"scorers":sorted(scorers,key=lambda x:-x["probability"]),"history":h2h,"picks":picks})
-        payload={"generated_at":generated,"slate_date":dates[idx] if idx<len(dates) else None,"schedule_status":"ok","games":out,"teams":list(teams.values()),"team_seasons":{str(y):team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":player_seasons,"current_season":today.year,"injuries":reports,"latest_availability":latest_reports,"availability_report":injury_coverage["official"],"coverage":{"injuries":injury_coverage,"players":coverage,"markets":market_status,"validation":validation},"model":"independent Poisson regulation goals; chronological baseline; uncalibrated"}
+        payload={"generated_at":generated,"slate_date":dates[idx] if idx<len(dates) else None,"schedule_status":"ok","games":out,"teams":list(teams.values()),"team_seasons":{str(y):team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":player_seasons,"current_season":today.year,"injuries":reports,"latest_availability":latest_reports,"availability_report":injury_coverage["official"],"coverage":{"injuries":injury_coverage,"rosters":{tid:len(pids) for tid,pids in rosters.items()},"players":coverage,"markets":market_status,"validation":validation},"model":"independent Poisson regulation goals; chronological baseline; uncalibrated"}
         for folder in ([OUT,WEB] if WEB.parent.parent.exists() else [OUT]):
             write(folder/("next" if idx else "")/"slate.json",payload)
     print("MLS update:",len(history),"history games; slates",list(map(len,slates)),"player coverage",coverage,"market coverage",market_status,"injury coverage",injury_coverage,flush=True)
