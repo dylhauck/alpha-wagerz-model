@@ -90,3 +90,41 @@ class MLSTests(unittest.TestCase):
             self.assertEqual(coverage["requests_without_rows"],1)
             self.assertEqual(coverage["remaining_matches"],1)
             self.assertFalse((Path(tmp)/"summaries"/"1.json").exists())
+
+    def test_mls_market_league_and_team_aliases(self):
+        from providers.mls.update import is_mls_league,team_keys
+        for league in (
+            {"name":"USA - MLS","slug":"usa-mls"},
+            {"name":"USA - MLS - Playoffs","slug":"usa-mls-playoffs"},
+            {"name":"USA - Major League Soccer (MLS)","slug":"usa-major-league-soccer"},
+            {"name":"MLS Cup","slug":"usa-mls-cup"},
+        ):
+            self.assertTrue(is_mls_league(league),league)
+        for league in (
+            {"name":"MLS Next Pro","slug":"usa-mls-next-pro"},
+            {"name":"MLS Next","slug":"usa-mls-next"},
+            {"name":"Leagues Cup","slug":"usa-leagues-cup"},
+            {"name":"MLS","slug":"usa-mls-next-pro"},
+        ):
+            self.assertFalse(is_mls_league(league),league)
+        self.assertTrue(team_keys("Vancouver Whitecaps FC") & team_keys("Vancouver Whitecaps"))
+        self.assertFalse(team_keys("New York City FC") & team_keys("New York Red Bulls"))
+
+    def test_market_discovery_regular_and_playoffs(self):
+        from unittest.mock import patch
+        from providers.mls.update import markets
+        teams={"1":{"name":"Charlotte FC","abbr":"CLT","aliases":["Charlotte FC"]},
+               "2":{"name":"Vancouver Whitecaps","abbr":"VAN","aliases":["Vancouver Whitecaps"]}}
+        game={"game_id":"1","away_team_id":"1","home_team_id":"2","game_datetime_utc":"2026-12-12T20:00:00+00:00"}
+        league={"name":"USA - MLS - Playoffs","slug":"usa-mls-playoffs"}
+        event={"id":123,"away":"Charlotte FC","home":"Vancouver Whitecaps FC","date":game["game_datetime_utc"],"league":league,"status":"pending"}
+        snapshot={"id":123,"status":"pending","bookmakers":{"Fanatics":[{"name":"ML","odds":[{"away":200,"draw":220,"home":-110}]}]}}
+        def get(endpoint,params):
+            if endpoint=="leagues":return [{"name":"MLS","slug":"usa-mls"},league]
+            if endpoint=="events":return [event] if params.get("league")==league["slug"] else []
+            raise AssertionError(endpoint)
+        with patch.dict("os.environ",{"ODDS_API_IO_KEY":"test"}),patch("providers.bookmakers.configured_books",return_value=["Fanatics"]),patch("providers.nba.nba_live_markets.api_get",side_effect=get),patch("providers.odds_bulk.fetch_many",return_value={"123":snapshot}):
+            result,coverage=markets([game],teams)
+        self.assertEqual(coverage["status"],"ok")
+        self.assertEqual(coverage["quoted"],1)
+        self.assertEqual(result["1"]["Full Game"]["moneyline"]["draw"],220)
