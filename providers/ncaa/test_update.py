@@ -141,6 +141,26 @@ class CollegeTests(unittest.TestCase):
         coverage={"sources":{"public_availability":{"reported_teams_by_game":{"11":["1"]}}}}
         self.assertEqual(previous_game_reports(teams,[[game]],history,date(2026,12,7),current,coverage,get=pages.__getitem__)[0],[])
         self.assertEqual(previous_game_reports(teams,[[game]],history,date(2026,12,25),current,{},get=pages.__getitem__)[0],[])
+    def test_navy_charlotte_previous_report_alias_and_opponent_link(self):
+        from providers.ncaa.availability import previous_game_reports,kickoff_links
+        teams={"2426":{"name":"Navy Midshipmen","abbr":"NAVY","aliases":["Navy"]},
+               "2429":{"name":"Charlotte 49ers","abbr":"CLT","aliases":["UNC Charlotte"]},
+               "349":{"name":"Army Black Knights","abbr":"ARMY","aliases":["Army"]},
+               "9999":{"name":"Other School","abbr":"OTHER","aliases":["Charlotte"]}}
+        game={"game_id":"20","game_date":"2026-12-12","away_team_id":"2426","home_team_id":"349"}
+        history={"10":{"id":"10","date":"2026-11-28","away":"2426","home":"2429"}}
+        root="https://kickoffstatus.com"
+        pages={root+"/teams/":'<a href="/teams/navy/">Navy</a><a href="/teams/unc-charlotte/">Charlotte</a>',
+               root+"/teams/navy/":'<p>No historical link on this page</p>',
+               root+"/teams/unc-charlotte/":'<a href="/games/2026-11-28-navy-at-charlotte/">Previous</a>',
+               root+"/games/2026-11-28-navy-at-charlotte/":'<p>latest official report (Game Day) posted Sat Nov 28, 7:00 AM PT</p><p>Source: official American availability report</p><h3>Navy 1 Out 1 Quest.</h3><table><tr><th>Player</th><th>Pos</th><th>Status</th></tr><tr><td>Example Player #5</td><td>RB</td><td>Out</td></tr><tr><td>Another Player #6</td><td>LB</td><td>Questionable</td></tr></table>'}
+        rows,diag=previous_game_reports(teams,[[game]],history,date(2026,12,7),[],{},get=pages.__getitem__)
+        self.assertEqual(len(rows),2)
+        self.assertEqual({r["status"] for r in rows},{"Out","Questionable"})
+        self.assertTrue(all(r["team_id"]=="2426" and r["previous_opponent_id"]=="2429" and r["previous_game_date"]=="2026-11-28" for r in rows))
+        self.assertEqual(diag["team_results"]["2426"]["status"],"reported")
+        self.assertEqual(diag["team_results"]["349"]["status"],"no_recent_completed_game")
+
     def test_college_graph_without_odds_and_history(self):
         from providers.touchdown_markets import college_td_quotes
         from providers.ncaa.matchup_history import matchup_players

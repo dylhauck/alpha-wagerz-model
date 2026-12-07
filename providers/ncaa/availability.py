@@ -46,7 +46,10 @@ class Page(HTMLParser):
 def index_teams(teams):
     index=defaultdict(set)
     for tid,t in teams.items():
-        for name in (t["name"],*t.get("aliases",[])):
+        # ESPN's Charlotte school label can be UNC Charlotte or Charlotte 49ers.
+        # Provider aliases are tied to the verified ESPN school identity.
+        extra=("Charlotte","UNC Charlotte") if str(tid)=="2429" and norm(t["name"]) in ("charlotte49ers","unccharlotte49ers") else ()
+        for name in (t["name"],*t.get("aliases",[]),*extra):
             if name:index[norm(name)].add(tid)
     return index
 
@@ -80,21 +83,31 @@ def parse_basketball(html,teams,today):
     return out,{"tables":matched}
 
 def kickoff_links(html,slates,teams):
-    page=Page();page.feed(html);index=index_teams(teams);games=defaultdict(list)
+    page=Page();page.feed(html);games=defaultdict(list)
     for slate in slates:
-        for g in slate:games[(g["game_date"],frozenset((g["away_team_id"],g["home_team_id"])))].append(g)
+        for g in slate:
+            ids=(g["away_team_id"],g["home_team_id"])
+            if all(tid in teams for tid in ids):
+                games[g["game_date"]].append((g,index_teams({tid:teams[tid] for tid in ids})))
     matched={}
     for href in page.links:
         url=urljoin("https://kickoffstatus.com/",href);p=urlparse(url)
         if p.scheme!="https" or p.netloc!="kickoffstatus.com":continue
         m=re.fullmatch(r"/games/(\d{4}-\d{2}-\d{2})-(.+)-at-(.+)/?",p.path)
         if not m:continue
-        a,h=team_id(index,m[2]),team_id(index,m[3])
-        if not a or not h or a==h:continue
-        candidates=games[(m[1],frozenset((a,h)))]
+        # Match inside the verified date/opponent pair. Global college aliases
+        # can collide with unrelated schools, even when this fixture is unique.
+        candidates=[]
+        for g,index in games[m[1]]:
+            a,h=team_id(index,m[2]),team_id(index,m[3])
+            if a and h and a!=h and {a,h}=={g["away_team_id"],g["home_team_id"]}:
+                candidates.append(g)
         if len(candidates)==1:
-            g=candidates[0];matched[str(g["game_id"])]=(url,g)
-    return list(matched.values())
+            g=candidates[0]
+            matched.setdefault(str(g["game_id"]),set()).add(p.path.rstrip("/")+"/")
+    by_id={str(g["game_id"]):g for group in games.values() for g,_ in group}
+    return [("https://kickoffstatus.com"+next(iter(paths)),by_id[gid])
+            for gid,paths in matched.items() if len(paths)==1]
 
 def parse_kickoff(html,g,teams,today,url):
     page=Page();page.feed(html);text=" ".join(" ".join(page.words).split())
@@ -162,30 +175,42 @@ def previous_game_reports(teams,slates,historical,today,current_rows,coverage,ge
     # Discover team URLs from the public directory rather than guessing slugs.
     page=Page();page.feed(get("https://kickoffstatus.com/teams/"))
     index=index_teams(teams);urls=defaultdict(set)
+    # Also discover the opponent's page: either team can link the exact
+    # same completed fixture. This avoids losing a report due to one
+    # provider team page missing its historical link.
+    lookup_ids={tid for g in latest.values() for tid in (g["away"],g["home"])}
     for href in page.links:
         url=urljoin("https://kickoffstatus.com/",href);p=urlparse(url)
         m=re.fullmatch(r"/teams/([^/]+)/?",p.path)
         if p.scheme!="https" or p.netloc!="kickoffstatus.com" or not m:continue
         tid=team_id(index,m[1])
-        if tid in latest:urls[tid].add(url)
+        if tid in lookup_ids:urls[tid].add("https://kickoffstatus.com"+p.path.rstrip("/")+"/")
     def one(tid):
-        if len(urls[tid])!=1:return [],False
+        if tid not in latest:return [],False,"no_recent_completed_game"
         g=latest[tid]
         prior={"game_id":str(g["id"]),"game_date":g["date"],
                "away_team_id":g["away"],"home_team_id":g["home"]}
-        if not all(x in teams for x in (g["away"],g["home"])):return [],False
+        if not all(x in teams for x in (g["away"],g["home"])):return [],False,"unknown_opponent"
         try:
-            targets=kickoff_links(get(next(iter(urls[tid]))),[[prior]],teams)
-            if len(targets)!=1:return [],False
+            opponent=g["home"] if tid==g["away"] else g["away"]
+            targets=[]
+            for school in (tid,opponent):
+                if len(urls[school])!=1:continue
+                try:targets=kickoff_links(get(next(iter(urls[school]))),[[prior]],teams)
+                except Exception:continue
+                if len(targets)==1:break
+            if len(targets)!=1:return [],False,"fixture_link_not_found"
             url,_=targets[0]
             # Anchor the report date to the completed game, not today's date.
             from datetime import date
             rows=parse_kickoff(get(url),prior,teams,date.fromisoformat(g["date"]),url)
             return [{**r,"previous_game_date":g["date"],
                      "previous_opponent_id":g["home"] if tid==g["away"] else g["away"]}
-                    for r in rows if r["team_id"]==tid and r["status"]!="Available"],False
-        except Exception:return [],True
+                    for r in rows if r["team_id"]==tid and r["status"]!="Available"],False,("reported" if any(r["team_id"]==tid for r in rows) else "no_verified_rows")
+        except Exception:return [],True,"request_or_parse_error"
     with ThreadPoolExecutor(max_workers=8) as pool:results=list(pool.map(one,wanted))
-    rows=[r for group,_ in results for r in group]
+    rows=[r for group,_,_ in results for r in group]
     return rows,{"requested_teams":len(wanted),"matched_teams":len({r["team_id"] for r in rows}),
-                 "errors":sum(e for _,e in results)}
+                 "errors":sum(e for _,e,_ in results),
+                 "team_results":{tid:{"status":result[2],"game_date":latest.get(tid,{}).get("date"),
+                                      "rows":len(result[0])} for tid,result in zip(wanted,results)}}
