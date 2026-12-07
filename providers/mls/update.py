@@ -322,6 +322,27 @@ def parse_markets(book,items):
                 if isinstance(label,str) and price is not None:target.setdefault("scorers",[]).append({"player":label,"odds":price,"bookmaker":book})
     return output
 
+def is_mls_league(league):
+    """Allow only MLS first-team league and postseason names, not affiliate competitions."""
+    if isinstance(league,dict):values=(league.get("name"),league.get("slug"))
+    elif isinstance(league,str):values=(league,)
+    else:return False
+    bases=("mls","majorleaguesoccer","majorleaguesoccermls","mlsmajorleaguesoccer")
+    prefixes=("","usa","us","unitedstates","usacanada","northamerica")
+    stages=("","regularseason","playoff","playoffs","postseason","cup","cupplayoffs","mlscup","mlscupplayoffs","final","finals")
+    allowed={prefix+base+stage for prefix in prefixes for base in bases for stage in stages}
+    names=[norm(v) for v in values if v]
+    # Both supplied identifiers must be compatible; explicitly exclude reserve leagues.
+    return any(n in allowed or n in ("mlscup","usamlscup","unitedstatesmlscup") for n in names) and not any(
+        any(bad in n for bad in ("nextpro","mlsnext","allstar","leaguescup","opencup","reserve","academy")) for n in names)
+
+def team_keys(value):
+    raw=norm(value)
+    if not raw:return set()
+    # Remove only standalone club suffixes; keep exact aliases and reject collisions.
+    cleaned=norm(re.sub(r"\s+(?:FC|SC|CF)\.?$","",str(value).strip(),flags=re.I))
+    return {raw,cleaned} - {""}
+
 def markets(games,teams):
     from providers.bookmakers import configured_books
     from providers.nba.nba_live_markets import api_get
@@ -333,20 +354,38 @@ def markets(games,teams):
     try:
         leagues=api_get("leagues",{"apiKey":key,"sport":"football"})
         if isinstance(leagues,dict):leagues=leagues.get("leagues",leagues.get("data",[]))
-        # Exact competition name/slug only, never MLS Next Pro or other cups.
-        slugs={x.get("slug") for x in leagues if isinstance(x,dict) and (norm(x.get("name")) in ("usamls","unitedstatesmls","usamajorleaguesoccer","unitedstatesmajorleaguesoccer","majorleaguesoccer","mls") or norm(x.get("slug")) in ("usamls","usamajorleaguesoccer","unitedstatesmls","unitedstatesmajorleaguesoccer"))}
-        slugs.discard(None)
-        if len(slugs)!=1:return {},{"status":"league_unverified"}
-        events=api_get("events",{"apiKey":key,"sport":"football","league":next(iter(slugs)),"status":"pending"})
-        if isinstance(events,dict):events=events.get("events",events.get("data",[]))
+        # Regular season and postseason may be advertised as separate leagues.
+        if not isinstance(leagues,list):raise ValueError("Invalid football league response")
+        slugs=sorted({x["slug"] for x in leagues if isinstance(x,dict) and x.get("slug") and is_mls_league(x)})
+        nearby=[{"name":x.get("name"),"slug":x.get("slug")} for x in leagues
+                if isinstance(x,dict) and any(v in norm(str(x.get("name"))+str(x.get("slug"))) for v in ("mls","majorleaguesoccer"))][:20]
+        params={"apiKey":key,"sport":"football","status":"pending","limit":5000}
+        events=[]
+        for slug in slugs:
+            batch=api_get("events",{**params,"league":slug})
+            if isinstance(batch,dict):batch=batch.get("events",batch.get("data",[]))
+            if not isinstance(batch,list):raise ValueError("Invalid MLS event response")
+            events.extend(e for e in batch if isinstance(e,dict) and (not e.get("league") or is_mls_league(e["league"])))
+        if not slugs or not events:
+            # A dated event search can recover an MLS competition missing from the league directory.
+            starts=[stamp(g["game_datetime_utc"]) for g in games]
+            batch=api_get("events",{**params,"from":(min(starts)-timedelta(hours=2)).isoformat(),
+                                    "to":(max(starts)+timedelta(hours=2)).isoformat()})
+            if isinstance(batch,dict):batch=batch.get("events",batch.get("data",[]))
+            if not isinstance(batch,list):raise ValueError("Invalid football event response")
+            events.extend(e for e in batch if isinstance(e,dict) and is_mls_league(e.get("league")))
         aliases=defaultdict(set)
         for tid,t in teams.items():
-            for v in t["aliases"]:aliases[norm(v)].add(tid)
+            for v in [*t["aliases"],t["name"],t["abbr"]]:
+                for key_name in team_keys(v):aliases[key_name].add(tid)
+        def team_ids(value):
+            return set().union(*(aliases[k] for k in team_keys(value)))
         targets={}
         for e in events:
             h,a=event_participants(e);dt=event_stamp(e);eid=e.get("id") or e.get("eventId")
-            if not dt or not eid:continue
-            match=[g for g in games if aliases[norm(a)]=={g["away_team_id"]} and aliases[norm(h)]=={g["home_team_id"]} and abs((dt-stamp(g["game_datetime_utc"])).total_seconds())<=7200]
+            if not dt or not eid or e.get("status") not in (None,"pending"):continue
+            ai,hi=team_ids(a),team_ids(h)
+            match=[g for g in games if ai=={g["away_team_id"]} and hi=={g["home_team_id"]} and abs((dt-stamp(g["game_datetime_utc"])).total_seconds())<=7200]
             if len(match)==1:targets[str(eid)]=match[0]["game_id"]
         # Ambiguous duplicate event matches are not used.
         counts=Counter(targets.values());targets={k:v for k,v in targets.items() if counts[v]==1}
@@ -364,7 +403,9 @@ def markets(games,teams):
                         if k=="scorers":target.setdefault(k,[]).extend(v)
                         else:target.setdefault(k,v)
             result[gid]=parts
-        return result,{"status":"ok","matched":len(result),"books":books,"league":next(iter(slugs))}
+        quoted=sum(bool(parts) for parts in result.values())
+        return result,{"status":"ok" if quoted else "no_verified_markets","matched":len(result),
+                       "quoted":quoted,"events_found":len(events),"books":books,"leagues":slugs,"league_candidates":nearby}
     except Exception as e:return {},{"status":"provider_error","error":type(e).__name__}
 
 def candidates(g,model,market,scorers):
