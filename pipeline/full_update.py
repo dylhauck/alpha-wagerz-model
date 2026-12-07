@@ -374,6 +374,10 @@ def run_nhl_update():
     except Exception as exc:
         # NHL is new; never interrupt established sports on provider errors.
         print(f"⚠️ NHL update unavailable: {exc}", flush=True)
+        # Independent CI jobs must expose failure instead of publishing partial feeds.
+        import os
+        if os.getenv("ALPHA_WAGERZ_STRICT_SPORT") == "1":
+            raise
 
 
 def run_ufc_update():
@@ -382,6 +386,10 @@ def run_ufc_update():
         timed("UFC data and projections", run)
     except Exception as exc:
         print(f"⚠️ UFC update unavailable: {exc}", flush=True)
+        # Independent CI jobs must expose failure instead of publishing partial feeds.
+        import os
+        if os.getenv("ALPHA_WAGERZ_STRICT_SPORT") == "1":
+            raise
 
 
 def run_wnba_update():
