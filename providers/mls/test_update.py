@@ -128,3 +128,19 @@ class MLSTests(unittest.TestCase):
         self.assertEqual(coverage["status"],"ok")
         self.assertEqual(coverage["quoted"],1)
         self.assertEqual(result["1"]["Full Game"]["moneyline"]["draw"],220)
+
+    def test_goal_graph_missing_injuries_and_roster_validation(self):
+        from providers.mls.update import graph_scorers,roster_ids
+        ids=roster_ids({"athletes":[{"position":"Forward","items":[{"athlete":{"id":"1"}},{"id":"2"},{"id":"3"},{"id":"4"}]}]})
+        self.assertEqual(ids,{"1","2","3","4"})
+        players=[{"player_id":str(i),"player":"Player "+str(i),"team_id":"A","goals_samples":10 if i!=4 else 3,"scoring_games":3} for i in range(1,6)]
+        g={"away_team_id":"A","home_team_id":"H"}
+        prior={"A":[{"player_id":None,"player":"Player 2","status":"Out"}]}
+        result=graph_scorers(g,players,{"A":ids},{"A":None},prior,{})
+        self.assertEqual([p["player_id"] for p in result],["1","3"])
+        self.assertAlmostEqual(result[0]["probability"],3.5/11)
+        self.assertEqual(result[0]["availability_status"],"unconfirmed")
+        current={"A":[{"player_id":"2","player":"Player 2","status":"Probable"},{"player_id":"3","player":"Player 3","status":"Suspended"}]}
+        result=graph_scorers(g,players,{"A":ids},current,prior,{})
+        self.assertEqual([p["player_id"] for p in result],["1","2"])
+        self.assertEqual(graph_scorers(g,players,{},current,prior,{}),[])
