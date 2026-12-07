@@ -5,9 +5,16 @@ on:
       publish:
         type: boolean
         default: true
+      full_backfill:
+        description: Backfill missing MLS player summaries from both seasons
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       publish:
+        type: boolean
+        default: false
+      full_backfill:
         type: boolean
         default: false
   push:
@@ -17,11 +24,12 @@ on:
 jobs:
   mls:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: ${{ (github.event_name == 'push' || inputs.full_backfill == true) && 25 || 12 }}
     concurrency:
       group: alpha-wagerz-mls
       cancel-in-progress: false
     env:
+      MLS_FULL_BACKFILL: ${{ github.event_name == 'push' || inputs.full_backfill == true }}
       ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
       ODDS_API_IO_BOOKMAKERS: "FanDuel,DraftKings,bet365 NJ,BetRivers,Fanatics"
     steps:

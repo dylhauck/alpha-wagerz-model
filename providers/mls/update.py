@@ -3,6 +3,7 @@ import json
 import math
 import os
 import re
+import time
 import unicodedata
 from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -203,15 +204,32 @@ def summary_players(data,g,teams):
             result.append(row)
     return result
 
-def player_history(history,teams):
-    # Bounded incremental backfill. Never label partial observed games a complete season.
-    candidates=[g for g in history if "Full Game" in g["scores"]]
+def balanced_missing(games):
+    """Interleave seasons, newest first within each season."""
+    groups=defaultdict(list)
+    for g in sorted(games,key=lambda x:(x["game_date"],x["game_id"]),reverse=True):
+        groups[g["game_date"][:4]].append(g)
+    years=sorted(groups,reverse=True)
+    return [groups[y][i] for i in range(max(map(len,groups.values()),default=0))
+            for y in years if i<len(groups[y])]
+
+
+def player_history(history,teams,full_backfill=False):
+    # Keep the existing cache; balance missing matches across both seasons.
+    candidates=list({g["game_id"]:g for g in history if "Full Game" in g["scores"]}.values())
     cached={};missing=[]
-    for g in reversed(candidates):
+    for g in candidates:
         p=CACHE/"summaries"/(g["game_id"]+".json")
         if p.exists():
-            try:cached[g["game_id"]]=json.loads(p.read_text());continue
-            except Exception:pass
+            try:
+                rows=json.loads(p.read_text())
+                if isinstance(rows,list) and rows and all(
+                    isinstance(r,dict) and r.get("game_id")==g["game_id"]
+                    and r.get("game_date")==g["game_date"]
+                    and r.get("team_id") in (g["away_team_id"],g["home_team_id"])
+                    and r.get("player_id") for r in rows):
+                    cached[g["game_id"]]=rows;continue
+            except (OSError,ValueError,TypeError):pass
         missing.append(g)
     def one(g):
         try:
@@ -219,11 +237,28 @@ def player_history(history,teams):
             if rows:write(CACHE/"summaries"/(g["game_id"]+".json"),rows)
             return rows
         except Exception:return []
-    # First run covers recent matches across the league; subsequent runs backfill.
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        fresh=list(pool.map(one,missing[:60]))
+    queue=balanced_missing(missing)
+    if not full_backfill:queue=queue[:60]
+    # The dedicated bootstrap can attempt all missing matches. A soft time
+    # budget leaves time for publishing and saving cache on slow providers.
+    deadline=time.monotonic()+(15*60 if full_backfill else 5*60)
+    fresh=[];attempted=0;workers=8 if full_backfill else 6
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for i in range(0,len(queue),workers):
+            if time.monotonic()>=deadline:break
+            batch=queue[i:i+workers]
+            fresh.extend(pool.map(one,batch));attempted+=len(batch)
     rows=[r for batch in list(cached.values())+fresh for r in batch]
-    return rows,{"matches_with_players":len({r["game_id"] for r in rows}),"historical_matches":len(candidates)}
+    loaded={r["game_id"] for r in rows}
+    by_season={}
+    for year in sorted({g["game_date"][:4] for g in candidates}):
+        ids={g["game_id"] for g in candidates if g["game_date"].startswith(year)}
+        by_season[year]={"matches_with_players":len(ids&loaded),"historical_matches":len(ids)}
+    return rows,{"matches_with_players":len(loaded),"historical_matches":len(candidates),
+                 "by_season":by_season,"requests_attempted":attempted,
+                 "requests_without_rows":attempted-sum(bool(batch) for batch in fresh),
+                 "remaining_matches":len(candidates)-len(loaded),"full_backfill":full_backfill}
+
 
 def aggregate_players(rows):
     grouped=defaultdict(list)
@@ -370,7 +405,7 @@ def run():
     while len(slates)<2:slates.append([])
     active=slates[0]+slates[1]; ids=sorted({g[k] for g in active for k in ("away_team_id","home_team_id")})
     forecast,validation=train(history)
-    rows,coverage=player_history(history,teams)
+    rows,coverage=player_history(history,teams,full_backfill=os.getenv("MLS_FULL_BACKFILL","").lower()=="true")
     player_seasons={str(y):aggregate_players([r for r in rows if r["game_date"].startswith(str(y))]) for y in (today.year,today.year-1)}
     from providers.mls.availability import load as load_availability
     rosters=roster(teams,ids);reports,latest_reports,injury_coverage=load_availability(teams,ids,today,get); odds,market_status=markets(active,teams)

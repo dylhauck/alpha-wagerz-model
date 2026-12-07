@@ -45,3 +45,48 @@ class MLSTests(unittest.TestCase):
         self.assertEqual(len(rows["1"]),1)
         self.assertEqual(rows["1"][0]["player_id"],"7")
         self.assertEqual(parse_espn(payload,teams,date(2026,12,7),"2"),{})
+
+    def test_balanced_player_history_daily_and_full_backfill(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from providers.mls import update
+        teams={"1":{"abbr":"A"},"2":{"abbr":"H"}}
+        games=[{"game_id":str(year)+"-"+str(i),"game_date":str(year)+"-11-01",
+                "away_team_id":"1","home_team_id":"2","scores":{"Full Game":[1,0]}}
+               for year in (2025,2026) for i in range(40)]
+        def get(path,params):
+            self.assertEqual(path,"summary")
+            return {"rosters":[{"team":{"id":"1"},"roster":[{"athlete":{"id":"10","displayName":"Example Player"},"starter":True,"stats":[{"name":"goals","value":1}]}]}]}
+        with TemporaryDirectory() as tmp,patch.object(update,"CACHE",Path(tmp)),patch.object(update,"get",side_effect=get) as fetch:
+            rows,coverage=update.player_history(games,teams)
+            self.assertEqual(fetch.call_count,60)
+            self.assertEqual(coverage["by_season"]["2025"]["matches_with_players"],30)
+            self.assertEqual(coverage["by_season"]["2026"]["matches_with_players"],30)
+            self.assertEqual(len(rows),60)
+            self.assertEqual(coverage["remaining_matches"],20)
+            self.assertEqual(update.aggregate_players([r for r in rows if r["game_date"].startswith("2025")])[0]["goals"],30)
+            fetch.reset_mock()
+            rows,coverage=update.player_history(games,teams,full_backfill=True)
+            self.assertEqual(fetch.call_count,20)
+            self.assertEqual(coverage["matches_with_players"],80)
+            self.assertEqual(coverage["remaining_matches"],0)
+            self.assertEqual(coverage["by_season"]["2025"]["matches_with_players"],40)
+            fetch.reset_mock()
+            update.player_history(games,teams,full_backfill=True)
+            fetch.assert_not_called()
+
+    def test_player_history_missing_responses_are_not_cached(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from providers.mls import update
+        teams={"1":{"abbr":"A"},"2":{"abbr":"H"}}
+        games=[{"game_id":"1","game_date":"2025-11-01","away_team_id":"1",
+                "home_team_id":"2","scores":{"Full Game":[1,0]}}]
+        with TemporaryDirectory() as tmp,patch.object(update,"CACHE",Path(tmp)),patch.object(update,"get",return_value={}):
+            rows,coverage=update.player_history(games,teams,full_backfill=True)
+            self.assertEqual(rows,[])
+            self.assertEqual(coverage["requests_without_rows"],1)
+            self.assertEqual(coverage["remaining_matches"],1)
+            self.assertFalse((Path(tmp)/"summaries"/"1.json").exists())
