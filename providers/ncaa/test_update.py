@@ -123,6 +123,24 @@ class CollegeTests(unittest.TestCase):
         records,_=parse_basketball(bb,teams,date(2026,12,3))
         self.assertEqual(records[0]["player_name"],"Test Player")
         self.assertEqual(records[0]["position"],"G")
+    def test_previous_football_availability_is_display_only(self):
+        from providers.ncaa.availability import previous_game_reports
+        teams={"1":{"name":"One Owls","abbr":"ONE","aliases":["One"]},"2":{"name":"Two Bears","abbr":"TWO","aliases":["Two"]}}
+        game={"game_id":"11","game_date":"2026-12-12","away_team_id":"1","home_team_id":"2"}
+        history={"10":{"id":"10","date":"2026-11-28","away":"1","home":"2"}}
+        root="https://kickoffstatus.com"
+        html='<p>latest official report (Game Day) posted Sat Nov 28, 9:00 AM PT</p><p>Source: official conference availability report</p><h3>One 1 Out</h3><table><tr><th>Player</th><th>Pos</th><th>Status</th></tr><tr><td>Test Player #5</td><td>RB</td><td>Out</td></tr></table>'
+        pages={root+"/teams/":'<a href="/teams/one/">One</a><a href="/teams/two/">Two</a>',root+"/teams/one/":'<a href="/games/2026-11-28-one-at-two/">Previous</a>',root+"/teams/two/":'<a href="/games/2026-11-28-one-at-two/">Previous</a>',root+"/games/2026-11-28-one-at-two/":html}
+        current=[]
+        rows,diag=previous_game_reports(teams,[[game]],history,date(2026,12,7),current,{},get=pages.__getitem__)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["previous_game_date"],"2026-11-28")
+        self.assertEqual(rows[0]["team_id"],"1")
+        self.assertEqual(current,[])
+        self.assertEqual(diag["matched_teams"],1)
+        coverage={"sources":{"public_availability":{"reported_teams_by_game":{"11":["1"]}}}}
+        self.assertEqual(previous_game_reports(teams,[[game]],history,date(2026,12,7),current,coverage,get=pages.__getitem__)[0],[])
+        self.assertEqual(previous_game_reports(teams,[[game]],history,date(2026,12,25),current,{},get=pages.__getitem__)[0],[])
     def test_college_graph_without_odds_and_history(self):
         from providers.touchdown_markets import college_td_quotes
         from providers.ncaa.matchup_history import matchup_players

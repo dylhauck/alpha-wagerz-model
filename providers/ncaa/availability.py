@@ -1,5 +1,6 @@
 """Public availability fallbacks. Team/date joins are exact; unofficial game notes are excluded."""
 from collections import defaultdict
+from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import urljoin,urlparse
@@ -130,4 +131,61 @@ def fetch_availability(sport,teams,slates,today):
         try:return parse_kickoff(get(url),g,teams,today,url),False
         except Exception:return [],True
     with ThreadPoolExecutor(max_workers=8) as pool:results=list(pool.map(one,targets[:24]))
-    return [r for rows,_ in results for r in rows],{"matched_games":len(targets),"errors":sum(e for _,e in results)}
+    rows=[r for group,_ in results for r in group]
+    reported=defaultdict(set)
+    for r in rows:reported[r["game_id"]].add(r["team_id"])
+    return rows,{"matched_games":len(targets),"errors":sum(e for _,e in results),
+                 "reported_teams_by_game":{gid:sorted(ids) for gid,ids in reported.items()}}
+
+
+def previous_game_reports(teams,slates,historical,today,current_rows,coverage,get=None):
+    """Display-only latest completed-game reports, never current injury inputs."""
+    if get is None:
+        def get(url):
+            r=requests.get(url,timeout=(4,8),headers={"User-Agent":"AlphaWagerz/1.0","Accept":"text/html"})
+            r.raise_for_status()
+            return r.text
+    covered={r["team_id"] for r in current_rows}
+    reported=coverage.get("sources",{}).get("public_availability",{}).get("reported_teams_by_game",{})
+    covered.update(tid for ids in reported.values() for tid in ids)
+    wanted=list(dict.fromkeys(g[side+"_team_id"] for slate in slates for g in slate
+                              for side in ("away","home") if g[side+"_team_id"] in teams
+                              and g[side+"_team_id"] not in covered))[:24]
+    if not wanted:return [],{"requested_teams":0,"matched_teams":0,"errors":0}
+    latest={}
+    earliest=(today-timedelta(days=21)).isoformat()
+    for g in historical.values():
+        if not earliest<=g["date"]<today.isoformat():continue
+        for tid in (g["away"],g["home"]):
+            if tid in wanted and (tid not in latest or g["date"]>latest[tid]["date"]):
+                latest[tid]=g
+    # Discover team URLs from the public directory rather than guessing slugs.
+    page=Page();page.feed(get("https://kickoffstatus.com/teams/"))
+    index=index_teams(teams);urls=defaultdict(set)
+    for href in page.links:
+        url=urljoin("https://kickoffstatus.com/",href);p=urlparse(url)
+        m=re.fullmatch(r"/teams/([^/]+)/?",p.path)
+        if p.scheme!="https" or p.netloc!="kickoffstatus.com" or not m:continue
+        tid=team_id(index,m[1])
+        if tid in latest:urls[tid].add(url)
+    def one(tid):
+        if len(urls[tid])!=1:return [],False
+        g=latest[tid]
+        prior={"game_id":str(g["id"]),"game_date":g["date"],
+               "away_team_id":g["away"],"home_team_id":g["home"]}
+        if not all(x in teams for x in (g["away"],g["home"])):return [],False
+        try:
+            targets=kickoff_links(get(next(iter(urls[tid]))),[[prior]],teams)
+            if len(targets)!=1:return [],False
+            url,_=targets[0]
+            # Anchor the report date to the completed game, not today's date.
+            from datetime import date
+            rows=parse_kickoff(get(url),prior,teams,date.fromisoformat(g["date"]),url)
+            return [{**r,"previous_game_date":g["date"],
+                     "previous_opponent_id":g["home"] if tid==g["away"] else g["away"]}
+                    for r in rows if r["team_id"]==tid and r["status"]!="Available"],False
+        except Exception:return [],True
+    with ThreadPoolExecutor(max_workers=8) as pool:results=list(pool.map(one,wanted))
+    rows=[r for group,_ in results for r in group]
+    return rows,{"requested_teams":len(wanted),"matched_teams":len({r["team_id"] for r in rows}),
+                 "errors":sum(e for _,e in results)}

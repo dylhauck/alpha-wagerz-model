@@ -374,6 +374,14 @@ def run(sport):
     markets,coverage=market_rows(sport,[g for slate in slates for g in slate],teams)
     from providers.ncaa.injuries import load_injuries
     injuries,status,injury_coverage=load_injuries(sport,cfg,teams,slates)
+    previous_injuries=[]
+    if sport=="football":
+        from providers.ncaa.availability import previous_game_reports
+        try:
+            previous_injuries,previous_coverage=previous_game_reports(teams,slates,historical,now().date(),injuries,injury_coverage)
+        except Exception as exc:
+            previous_coverage={"status":"unavailable","error":type(exc).__name__}
+        injury_coverage["previous_reports"]=previous_coverage
     from providers.ncaa.ats import load_ats
     ats_by_year,ats_diagnostics=load_ats(year,cache,teams,historical,sport=sport)
     team_stats=[]
@@ -459,6 +467,8 @@ def run(sport):
             "game_projections.json":{"games":nfl_projections},"period_projections.json":{"games":nfl_periods},
             "period_markets.json":{"games":mrows},"market.json":{"games":nfl_markets}}
         if sport=="football":
+            slate_team_ids={g[side+"_team_id"] for g in slate for side in ("away","home")}
+            files["injuries.json"]["previous_injuries"]=[r for r in previous_injuries if r["team_id"] in slate_team_ids]
             files["touchdown_projections.json"]={"players":[p for p in td_models if p["game_id"] in ids]}
             files["player_props.json"]={"props":[q for q in td_quotes if q["game_id"] in ids]}
         if sport=="basketball":
