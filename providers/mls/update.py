@@ -94,9 +94,24 @@ def schedule(teams,today):
         if b<today-timedelta(days=7) and path.exists():
             try:return json.loads(path.read_text())
             except Exception:pass
-        data=get("scoreboard",{"dates":f"{a:%Y%m%d}-{b:%Y%m%d}","limit":1000})
-        events=data.get("events")
-        if not isinstance(events,list) or len(events)>=1000:raise ValueError("Incomplete MLS schedule window")
+        def fetch_window(lo,hi):
+            params={"dates":f"{lo:%Y%m%d}" if lo==hi else f"{lo:%Y%m%d}-{hi:%Y%m%d}","limit":100}
+            try:
+                data=get("scoreboard",params)
+                events=data.get("events")
+                if not isinstance(events,list):raise ValueError("Incomplete MLS schedule window")
+                if len(events)<100:return events
+            except requests.HTTPError as exc:
+                if exc.response is None or exc.response.status_code not in (400,404):raise
+                if lo==hi:
+                    # Retry the documented single-day endpoint without a limit.
+                    events=get("scoreboard",{"dates":f"{lo:%Y%m%d}"}).get("events")
+                    if isinstance(events,list):return events
+                    raise ValueError("Incomplete MLS daily schedule")
+            if lo==hi:raise ValueError("Truncated MLS daily schedule")
+            mid=lo+(hi-lo)//2
+            return fetch_window(lo,mid)+fetch_window(mid+timedelta(days=1),hi)
+        events=fetch_window(a,b)
         if b<today-timedelta(days=7):write(path,events)
         return events
     with ThreadPoolExecutor(max_workers=5) as pool: batches=list(pool.map(one,months))
