@@ -20,3 +20,28 @@ class MLSTests(unittest.TestCase):
     def test_sparse(self):
         f,v=train([])
         self.assertIsNone(f({"away_team_id":"1","home_team_id":"2","neutral":False},"Full Game"))
+
+    def test_official_availability_round_pending_and_none(self):
+        from providers.mls.availability import parse_official
+        teams={"21300":{"name":"Charlotte FC"},"189":{"name":"New England Revolution"},"9727":{"name":"Vancouver Whitecaps"},"1":{"name":"Other FC"}}
+        html='<h1>Player Availability Report</h1><p><strong>UPDATED THROUGH:</strong> Conference Semifinals</p><p>Charlotte FC</p><ul><li><strong>OUT:</strong> Test Player (knee)</li></ul><p>New England Revolution</p><ul><li>Report will be available on Saturday</li></ul><p>Vancouver Whitecaps FC</p><ul><li>QUESTIONABLE: Another Player (foot)</li></ul><p>Other FC</p><ul><li>None</li></ul>'
+        rows,meta=parse_official(html,teams)
+        self.assertEqual(meta["round"],"Conference Semifinals")
+        self.assertEqual(rows["21300"][0]["status"],"Out")
+        self.assertIsNone(rows["21300"][0]["player_id"])
+        self.assertIsNone(rows["21300"][0]["reported"])
+        self.assertEqual(rows["9727"][0]["status"],"Questionable")
+        self.assertEqual(rows["1"],[])
+        self.assertNotIn("189",rows)
+        self.assertIn("189",meta["pending_teams"])
+        with self.assertRaises(ValueError):parse_official("<p>Access denied</p>",teams)
+    def test_espn_nested_recent_and_wrong_team(self):
+        from datetime import date
+        from providers.mls.availability import parse_espn
+        teams={"1":{"name":"One"},"2":{"name":"Two"}}
+        row={"athlete":{"id":"7","displayName":"Example Player","team":{"id":"1"}},"status":"Out","date":"2026-12-06"}
+        payload={"injuries":[{"id":"1","injuries":[row,dict(row,date="2026-10-01"),dict(row,athlete={"id":"8","displayName":"Wrong Team","team":{"id":"2"}})]}]}
+        rows=parse_espn(payload,teams,date(2026,12,7))
+        self.assertEqual(len(rows["1"]),1)
+        self.assertEqual(rows["1"][0]["player_id"],"7")
+        self.assertEqual(parse_espn(payload,teams,date(2026,12,7),"2"),{})

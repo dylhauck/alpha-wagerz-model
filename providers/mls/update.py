@@ -254,20 +254,6 @@ def roster(teams,ids):
         except Exception:return tid,set()
     with ThreadPoolExecutor(max_workers=5) as pool:return dict(pool.map(one,ids))
 
-def injuries(teams,ids):
-    def one(tid):
-        try:
-            data=get(f"teams/{tid}/injuries"); rows=data.get("injuries")
-            if not isinstance(rows,list):return tid,None
-            out=[]
-            for r in rows:
-                a=r.get("athlete") or {}
-                if not a.get("id") or not a.get("displayName") or not r.get("status"):continue
-                out.append({"team_id":tid,"player_id":str(a["id"]),"player":a["displayName"],"position":(a.get("position") or {}).get("abbreviation"),"status":r["status"],"detail":r.get("shortComment") or (r.get("details") or {}).get("type"),"reported":r.get("date")})
-            return tid,out
-        except Exception:return tid,None
-    with ThreadPoolExecutor(max_workers=5) as pool:return dict(pool.map(one,ids))
-
 def parse_markets(book,items):
     from providers.nba.nba_live_markets import american,rows,market_name
     output={}
@@ -386,7 +372,8 @@ def run():
     forecast,validation=train(history)
     rows,coverage=player_history(history,teams)
     player_seasons={str(y):aggregate_players([r for r in rows if r["game_date"].startswith(str(y))]) for y in (today.year,today.year-1)}
-    rosters=roster(teams,ids);reports=injuries(teams,ids); odds,market_status=markets(active,teams)
+    from providers.mls.availability import load as load_availability
+    rosters=roster(teams,ids);reports,latest_reports,injury_coverage=load_availability(teams,ids,today,get); odds,market_status=markets(active,teams)
     for idx,slate in enumerate(slates):
         out=[]
         for g in slate:
@@ -406,9 +393,9 @@ def run():
             # Player props are not published as picks until matchup-calibrated and settlement validated.
             picks=candidates(g,projections.get("Full Game"),market.get("Full Game",{}),[])
             out.append({**g,"projections":projections,"markets":market,"scorers":sorted(scorers,key=lambda x:-x["probability"]),"history":h2h,"picks":picks})
-        payload={"generated_at":generated,"slate_date":dates[idx] if idx<len(dates) else None,"schedule_status":"ok","games":out,"teams":list(teams.values()),"team_seasons":{str(y):team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":player_seasons,"current_season":today.year,"injuries":reports,"coverage":{"players":coverage,"markets":market_status,"validation":validation},"model":"independent Poisson regulation goals; chronological baseline; uncalibrated"}
+        payload={"generated_at":generated,"slate_date":dates[idx] if idx<len(dates) else None,"schedule_status":"ok","games":out,"teams":list(teams.values()),"team_seasons":{str(y):team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":player_seasons,"current_season":today.year,"injuries":reports,"latest_availability":latest_reports,"availability_report":injury_coverage["official"],"coverage":{"injuries":injury_coverage,"players":coverage,"markets":market_status,"validation":validation},"model":"independent Poisson regulation goals; chronological baseline; uncalibrated"}
         for folder in ([OUT,WEB] if WEB.parent.parent.exists() else [OUT]):
             write(folder/("next" if idx else "")/"slate.json",payload)
-    print("MLS update:",len(history),"history games; slates",list(map(len,slates)),"player coverage",coverage,"market coverage",market_status,flush=True)
+    print("MLS update:",len(history),"history games; slates",list(map(len,slates)),"player coverage",coverage,"market coverage",market_status,"injury coverage",injury_coverage,flush=True)
 
 if __name__=="__main__":run()
