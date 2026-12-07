@@ -353,8 +353,18 @@ def parse_markets(book,items):
                 if q:target.setdefault("btts",{"yes":q[0],"no":q[1],"bookmaker":book})
             elif name=="anytimegoalscorer" and p=="Full Game":
                 label=r.get("label") or r.get("name")
+                line=number(r.get("hdp",r.get("line")))
+                # Anytime scoring means at least one goal, not 2+, 3+ or first goal.
+                if line is not None and line!=.5:continue
                 price=american(r.get("over",r.get("odds",r.get("price",r.get("yes")))))
-                if isinstance(label,str) and price is not None:target.setdefault("scorers",[]).append({"player":label,"odds":price,"bookmaker":book})
+                if isinstance(label,str) and label.strip() and price is not None:target.setdefault("scorers",[]).append({"player":label.strip(),"odds":price,"bookmaker":book})
+    # Some books return multiple conflicting prices under the same player label.
+    # Without an explicit distinction, never use the longest price as anytime.
+    full=output.get("Full Game",{})
+    if "scorers" in full:
+        grouped=defaultdict(list)
+        for q in full["scorers"]:grouped[norm(q["player"])].append(q)
+        full["scorers"]=[qs[0] for qs in grouped.values() if len({q["odds"] for q in qs})==1]
     return output
 
 def is_mls_league(league):
@@ -443,6 +453,48 @@ def markets(games,teams):
                        "quoted":quoted,"events_found":len(events),"books":books,"leagues":slugs,"league_candidates":nearby}
     except Exception as e:return {},{"status":"provider_error","error":type(e).__name__}
 
+def matchup_scorer_picks(g,model,scorers,history,rows):
+    """Conservative, uncalibrated pregame estimates using observed regulation appearances."""
+    if not model:return []
+    tids=(g["away_team_id"],g["home_team_id"])
+    # Exclude extra-time and shootout matches from player scoring samples.
+    games={x["game_id"]:x for x in history if x["game_date"]<g["game_date"]
+           and x["game_date"][:4]==g["game_date"][:4]
+           and x.get("status") in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT")
+           and "Full Game" in x["scores"]}
+    observed=defaultdict(set);player_rows=defaultdict(dict)
+    for r in rows:
+        gid=r["game_id"];tid=r["team_id"]
+        if gid not in games or tid not in tids:continue
+        if r.get("goals") is not None:
+            observed[tid].add(gid)
+            player_rows[tid,r["player_id"]][gid]=r
+    result=[]
+    for s in scorers:
+        if s.get("odds") is None:continue
+        tid=s["team_id"];appearances=player_rows[tid,s["player_id"]]
+        if not appearances:continue
+        first=min(games[gid]["game_date"] for gid in appearances)
+        recent=sorted((gid for gid in observed[tid] if games[gid]["game_date"]>=first),
+                      key=lambda gid:(games[gid]["game_date"],gid))[-24:]
+        samples=[gid for gid in recent if gid in appearances]
+        if len(samples)<10:continue
+        scored=sum(appearances[gid]["goals"]>0 for gid in samples)
+        if not scored:continue
+        actual_rate=sum(games[gid]["scores"]["Full Game"][0 if games[gid]["away_team_id"]==tid else 1]
+                        for gid in samples)/len(samples)
+        forecast=model["away_score" if tid==tids[0] else "home_score"]
+        if actual_rate<=0 or forecast<=0:continue
+        conditional=(scored+.5)/(len(samples)+1)
+        adjusted=-math.expm1(math.log1p(-conditional)*forecast/actual_rate)
+        # Nonappearance is treated conservatively as no goal, rather than
+        # assuming a confirmed starting XI or any particular book's void rule.
+        probability=adjusted*len(samples)/len(recent)
+        if 0<probability<1:
+            result.append({**s,"probability":probability,"model":"matchup-adjusted historical scoring and appearance baseline",
+                           "model_samples":len(samples),"appearance_samples":len(recent)})
+    return result
+
 def candidates(g,model,market,scorers):
     result=[]
     def add(category,label,price,p):
@@ -491,8 +543,9 @@ def run():
             projections={p:m for p in PERIODS if (m:=forecast(g,p)) is not None}; market=odds.get(g["game_id"],{})
             scorers=graph_scorers(g,player_seasons[str(today.year)],rosters,reports,latest_reports,market)
             h2h=[x for x in reversed(history) if {x["away_team_id"],x["home_team_id"]}=={g["away_team_id"],g["home_team_id"]}][:10]
-            # Player props are not published as picks until matchup-calibrated and settlement validated.
-            picks=candidates(g,projections.get("Full Game"),market.get("Full Game",{}),[])
+            # Scorer selections use a distinct matchup-adjusted baseline; other player props stay disabled.
+            scorer_picks=matchup_scorer_picks(g,projections.get("Full Game"),scorers,history,rows)
+            picks=candidates(g,projections.get("Full Game"),market.get("Full Game",{}),scorer_picks)
             out.append({**g,"projections":projections,"markets":market,"scorers":sorted(scorers,key=lambda x:-x["probability"]),"history":h2h,"picks":picks})
         payload={"generated_at":generated,"slate_date":dates[idx] if idx<len(dates) else None,"schedule_status":"ok","games":out,"teams":list(teams.values()),"team_seasons":{str(y):team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":player_seasons,"current_season":today.year,"injuries":reports,"latest_availability":latest_reports,"availability_report":injury_coverage["official"],"coverage":{"injuries":injury_coverage,"rosters":{tid:len(pids) for tid,pids in rosters.items()},"players":coverage,"markets":market_status,"validation":validation},"model":"independent Poisson regulation goals; chronological baseline; uncalibrated"}
         for folder in ([OUT,WEB] if WEB.parent.parent.exists() else [OUT]):
