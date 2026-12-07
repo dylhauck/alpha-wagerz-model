@@ -22,6 +22,47 @@ class CollegeTests(unittest.TestCase):
         forecast,status=train("basketball",[])
         self.assertIsNone(forecast("1","2","1H"))
         self.assertEqual(status,{})
+    def test_basketball_archive_nested_lines(self):
+        import numpy as np
+        self.assertEqual(period_scores(CONFIG["basketball"],np.array([30,40]),np.array([32,35]),70,67),
+                         {"1H":[30,32],"2H":[40,35]})
+        self.assertEqual(period_scores(CONFIG["basketball"],'[{"value":30},{"value":40}]',"[32,35]",70,67),
+                         {"1H":[30,32],"2H":[40,35]})
+        self.assertEqual(period_scores(CONFIG["basketball"],np.array([30,40]),np.array([32,35]),71,67),{})
+
+    def test_basketball_half_fallback_uses_validated_full_game_history(self):
+        from datetime import timedelta
+        games=[]
+        for i in range(130):
+            a=30+i%9; h=33+i%7
+            aa=35+i%5; hh=36+i%11
+            games.append({"date":str(date(2025,11,1)+timedelta(days=i)),
+                          "away":"1","home":"2","neutral":True,
+                          "scores":{"Full Game":[a+aa,h+hh],"1H":[a,h],"2H":[aa,hh]}})
+        for i in range(8):
+            games.append({"date":str(date(2026,4,1)+timedelta(days=i)),
+                          "away":"3","home":"4","neutral":True,
+                          "scores":{"Full Game":[65+i,80-i]}})
+        forecast,validation=train("basketball",games)
+        direct=forecast("1","2","1H",True)
+        self.assertTrue(direct)
+        self.assertNotIn("method",direct)
+        for period in ("1H","2H"):
+            estimate=forecast("3","4",period,True)
+            self.assertEqual(estimate["method"],"full_game_half_share")
+            self.assertEqual(estimate["sample_games"],8)
+            self.assertGreaterEqual(estimate["half_share_samples"],50)
+            self.assertGreaterEqual(validation["fallback_"+period]["residual_samples"],50)
+            self.assertGreater(estimate["margin_sd"],0)
+            self.assertGreater(estimate["total_sd"],0)
+            self.assertAlmostEqual(estimate["away_win_probability"]+estimate["home_win_probability"],100)
+            self.assertIsNone(forecast("unknown","4",period,True))
+        self.assertIsNone(forecast("3","unknown","Full Game",True))
+        short,diag=train("basketball",games[:60]+games[-8:])
+        self.assertIsNone(short("3","4","1H",True))
+        football,_=train("football",games)
+        self.assertIsNone(football("3","4","1H",True))
+
     def test_ats_table(self):
         header="<h1>NCAA Basketball Team ATS Trends - All Games, 2026-2027</h1><table><tr><th>Team</th><th>ATS Record</th><th>Cover %</th></tr>"
         rows="".join(f"<tr><td>School {i}</td><td>5-3-1</td><td>62.5%</td></tr>" for i in range(101))

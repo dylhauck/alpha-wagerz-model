@@ -79,7 +79,17 @@ def season_for(sport,day):
     return day.year+int(day.month>=8) if sport=="basketball" else day.year-int(day.month<3)
 
 def parse_lines(value):
-    if isinstance(value,list):
+    # Pandas/Arrow may represent nested parquet lists as numpy arrays.
+    # Decode JSON arrays as well as the existing delimited numeric format.
+    if not isinstance(value,(list,tuple,str)) and hasattr(value,"tolist"):
+        value=value.tolist()
+    if isinstance(value,str) and value.strip().startswith("["):
+        try:
+            decoded=json.loads(value)
+            if isinstance(decoded,list):value=decoded
+        except ValueError:
+            pass
+    if isinstance(value,(list,tuple)):
         values=[number(x.get("value") if isinstance(x,dict) else x) for x in value]
     elif isinstance(value,str) and re.fullmatch(r"\s*[\[\(]?\s*\d+(?:\s*[,;|]\s*\d+)*\s*[\]\)]?\s*",value):
         values=[float(v) for v in re.findall(r"\d+",value)]
@@ -119,7 +129,8 @@ def archive(sport,year,cache):
     for row in frame.to_dict("records"):
         if sport=="basketball":
             if row.get("status_type_name")!="STATUS_FINAL" or not bool(row.get("status_type_completed")):continue
-            if row.get("away_non_div1_team") is True:continue
+            # Retain verified final scores against non-Division I schools.
+            # The same games can already enter through the recent scoreboard.
             if number(row.get("season_type")) not in (2,3):continue
             a,h=number(row.get("away_score")),number(row.get("home_score"))
             day=str(row.get("game_date"))[:10]
@@ -244,6 +255,7 @@ def train(sport,games):
     window=CONFIG[sport]["window"]
     league=defaultdict(lambda:[0,0.0,0,0.0]);hist=defaultdict(lambda:defaultdict(lambda:deque(maxlen=window)))
     errors=defaultdict(list)
+    half_shares=defaultdict(lambda:[0,0.0,0.0])
     def predict(a,h,p,neutral):
         l=league[p];ar=hist[p][a];hr=hist[p][h]
         if l[0]<50 or min(len(ar),len(hr))<5:return None
@@ -251,6 +263,16 @@ def train(sport,games):
         adv=l[3]/l[2] if l[2] and not neutral else 0
         def adj(rows,i):return (sum(x[i] for x in rows)+5*mu)/(len(rows)+5)
         return max(0,(adj(ar,0)+adj(hr,1))/2-adv/2),max(0,(adj(hr,0)+adj(ar,1))/2+adv/2)
+    def half_fallback(a,h,p,neutral):
+        # Use only prior observed college half scores and an independently
+        # computed full-game forecast. No fixed 50/50 split or invented scores.
+        if sport!="basketball" or p not in ("1H","2H"):return None
+        count,numerator,denominator=half_shares[p]
+        if count<50 or denominator<=0:return None
+        share=numerator/denominator
+        full=predict(a,h,"Full Game",neutral)
+        if not full or not 0<share<1:return None
+        return full[0]*share,full[1]*share
     by_day=defaultdict(list)
     for g in games:by_day[g["date"]].append(g)
     for day in sorted(by_day):
@@ -260,15 +282,34 @@ def train(sport,games):
             for p,(av,hv) in g["scores"].items():
                 pre=predict(a,h,p,g["neutral"])
                 if pre:errors[p].append((hv-av-(pre[1]-pre[0]),hv+av-sum(pre)))
+                if sport=="basketball" and p in ("1H","2H"):
+                    # Validate the fallback independently, strictly before this date.
+                    alt=half_fallback(a,h,p,g["neutral"])
+                    if alt:errors["fallback_"+p].append((hv-av-(alt[1]-alt[0]),hv+av-sum(alt)))
                 updates.append((a,h,p,av,hv,g["neutral"]))
         for a,h,p,av,hv,neutral in updates:
             hist[p][a].append((av,hv));hist[p][h].append((hv,av))
             l=league[p];l[0]+=1;l[1]+=(av+hv)/2
             if not neutral:l[2]+=1;l[3]+=hv-av
+        if sport=="basketball":
+            for g in by_day[day]:
+                scores=g["scores"]
+                if not all(k in scores for k in ("Full Game","1H","2H")):continue
+                total=sum(scores["Full Game"])
+                if total<=0 or sum(scores["1H"])+sum(scores["2H"])>total:continue
+                for p in ("1H","2H"):
+                    share=half_shares[p];share[0]+=1;share[1]+=sum(scores[p]);share[2]+=total
     def forecast(a,h,p,neutral=False):
         f=predict(a,h,p,neutral);err=errors[p]
+        fallback=False
+        if (not f or len(err)<50) and sport=="basketball" and p in ("1H","2H"):
+            f=half_fallback(a,h,p,neutral);err=errors["fallback_"+p];fallback=True
         if not f or len(err)<50:return None
-        ms=statistics.stdev(x[0] for x in err);ts=statistics.stdev(x[1] for x in err)
+        if fallback:
+            # Include bias in the residual scale for the less specific model.
+            ms=math.sqrt(statistics.mean(x[0]**2 for x in err));ts=math.sqrt(statistics.mean(x[1]**2 for x in err))
+        else:
+            ms=statistics.stdev(x[0] for x in err);ts=statistics.stdev(x[1] for x in err)
         if min(ms,ts)<=0:return None
         av,hv=f; margin=hv-av
         prob=.5*(1+math.erf(margin/(ms*math.sqrt(2))))
@@ -276,7 +317,8 @@ def train(sport,games):
             "home_margin":round(margin,2),"away_margin":round(-margin,2),
             "home_win_probability":round(100*prob,5),"away_win_probability":round(100*(1-prob),5),
             "margin_sd":ms,"total_sd":ts,"validation_samples":len(err),
-            "sample_games":min(len(hist[p][a]),len(hist[p][h]))}
+            "sample_games":min(len(hist["Full Game" if fallback else p][a]),len(hist["Full Game" if fallback else p][h])),
+            **({"method":"full_game_half_share","half_share_samples":half_shares[p][0]} if fallback else {})}
     return forecast,{p:{"residual_samples":len(e),"margin_rmse":math.sqrt(statistics.mean(x[0]**2 for x in e)),
         "total_rmse":math.sqrt(statistics.mean(x[1]**2 for x in e))} for p,e in errors.items() if e}
 
@@ -400,7 +442,7 @@ def run(sport):
         team_stats.append({"team":t["abbr"],"team_name":t["name"],"team_id":tid,**blocks})
     stamp=datetime.now(timezone.utc).isoformat()
     meta={"generated_at":stamp,"league":"NCAA "+sport.title(),"current_season":str(year),"last_season":str(year-1),
-          "model_version":"college-scoring-baseline-v1","calibrated":False}
+          "model_version":"college-scoring-baseline-v2" if sport=="basketball" else "college-scoring-baseline-v1","calibrated":False}
     feeds={"teams.json":[{k:v for k,v in t.items() if k!="aliases"} for t in teams.values()],
         "team_stats.json":{**meta,"teams":team_stats},"model_status.json":{**meta,"history_games":len(historical),
         "archive_errors":archive_errors,"historical_scoreboard_errors":failures,"score_model":validation,"market_coverage":coverage,
@@ -454,7 +496,8 @@ def run(sport):
             nfl_periods.append({"game_id":g["game_id"],"away":g["away_team"],"home":g["home_team"],
                 "periods":{("1st Half" if k=="1H" else "2nd Half" if k=="2H" else k):
                     {"away_points":v["away_score"],"home_points":v["home_score"],"away_win_probability":v["away_win_probability"]/100,
-                     "home_win_probability":v["home_win_probability"]/100,"sample_games":v["sample_games"]} for k,v in periods.items()}})
+                     "home_win_probability":v["home_win_probability"]/100,"sample_games":v["sample_games"],
+                     **({"method":v["method"],"half_share_samples":v["half_share_samples"]} if v.get("method")=="full_game_half_share" else {})} for k,v in periods.items()}})
         for r in mrows:
             f=r["full_game"];sp=f.get("spread") or {};tot=f.get("total") or {}
             nfl_markets.append({"game_id":r["game_id"],"away_team":r["away_team"],"home_team":r["home_team"],
