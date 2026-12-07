@@ -144,3 +144,36 @@ class MLSTests(unittest.TestCase):
         result=graph_scorers(g,players,{"A":ids},current,prior,{})
         self.assertEqual([p["player_id"] for p in result],["1","2"])
         self.assertEqual(graph_scorers(g,players,{},current,prior,{}),[])
+
+    def test_anytime_scorer_odds_reject_ambiguous_prices(self):
+        from providers.mls.update import parse_markets
+        items=[{"name":"Anytime Goal Scorer","odds":[
+            {"label":"Ambiguous Player","over":200},{"label":"Ambiguous Player","over":1200},
+            {"label":"Valid Player","over":240,"hdp":.5},
+            {"label":"Multi Goal Player","over":900,"hdp":1.5}]}]
+        quotes=parse_markets("Fanatics",items)["Full Game"]["scorers"]
+        self.assertEqual([(q["player"],q["odds"]) for q in quotes],[("Valid Player",240)])
+
+    def test_matchup_scorer_picks_regulation_and_appearance(self):
+        from providers.mls.update import matchup_scorer_picks
+        from datetime import date,timedelta
+        g={"game_id":"future","game_date":"2026-12-12","away_team_id":"A","home_team_id":"H","away_team":"A","home_team":"H"}
+        history=[];rows=[]
+        for i in range(12):
+            day=(date(2026,10,1)+timedelta(days=i)).isoformat()
+            gid=str(i)
+            history.append({"game_id":gid,"game_date":day,"away_team_id":"A","home_team_id":"H","status":"STATUS_FINAL","scores":{"Full Game":[2,1]}})
+            rows.append({"game_id":gid,"team_id":"A","player_id":"other","goals":0})
+            if i<10:rows.append({"game_id":gid,"team_id":"A","player_id":"1","goals":int(i<4)})
+        scorers=[{"team_id":"A","player_id":"1","player":"Example","odds":300},
+                 {"team_id":"A","player_id":"other","player":"Other","odds":500}]
+        model=model_probs(2,1)
+        picks=matchup_scorer_picks(g,model,scorers,history,rows)
+        self.assertEqual(len(picks),1)
+        self.assertAlmostEqual(picks[0]["probability"],4.5/11*10/12)
+        self.assertEqual(picks[0]["model_samples"],10)
+        self.assertEqual(picks[0]["appearance_samples"],12)
+        self.assertGreater(matchup_scorer_picks(g,model_probs(3,1),scorers,history,rows)[0]["probability"],picks[0]["probability"])
+        self.assertEqual(candidates(g,model,{},picks)[0]["category"],"Anytime Goal Scorer")
+        history[0]["status"]="STATUS_FINAL_AET"
+        self.assertEqual(matchup_scorer_picks(g,model,scorers,history,rows),[])
