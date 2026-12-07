@@ -532,12 +532,29 @@ jobs:
                 # Preserve model data tracked by the original daily workflow,
                 # but never package the large external Statcast master.
                 git -C alpha-wagerz-model add -A -- data ':(exclude,glob)data/raw/mlb/statcast/**'
-                git -C alpha-wagerz-model diff --cached --binary --full-index > "$target/model.patch"
+                git -C alpha-wagerz-model diff --cached --binary --full-index -- ":(glob)data/*/$SPORT/**" > "$target/model.patch"
                 ;;
             esac
           fi
           test -d "$web/$path"
           git -C "$web" add -A -- "$path"
+          # Reject malformed changed JSON before allowing the publisher to use it.
+          python - "$web" <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          files = subprocess.check_output(["git", "-C", str(root), "diff", "--cached",
+                                            "--name-only", "--diff-filter=AM", "-z"]).split(b"\0")
+          def reject_constant(value):
+              raise ValueError("Non-finite JSON constant: " + value)
+          for raw in files:
+              if raw and raw.endswith(b".json"):
+                  path = root / raw.decode("utf-8")
+                  with path.open(encoding="utf-8") as handle:
+                      json.load(handle, parse_constant=reject_constant)
+          PY
           git -C "$web" diff --cached --binary --full-index > "$target/web.patch"
 
       - name: Upload sport changes
@@ -563,7 +580,7 @@ jobs:
           token: ${{ secrets.ALPHA_WAGERZ_PAT }}
           path: alpha-wagerz-model
           ref: main
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Checkout current website main
         uses: actions/checkout@v6
@@ -572,7 +589,7 @@ jobs:
           token: ${{ secrets.ALPHA_WAGERZ_PAT }}
           path: alpha-wagerz-web
           ref: main
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Download successful sport changes
         uses: actions/download-artifact@v4
@@ -647,7 +664,7 @@ jobs:
               fi
               git commit -m "Automated daily Alpha Wagerz sport updates"
               for attempt in 1 2 3 4 5; do
-                git fetch origin main
+                git fetch --deepen=20 origin main
                 git rebase origin/main || {
                   git rebase --abort
                   echo "::error::$repo changed during publication; refusing to overwrite."
