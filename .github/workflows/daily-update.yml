@@ -538,8 +538,30 @@ jobs:
                 ;;
             esac
           fi
-          test -d "$web/$path"
-          git -C "$web" add -A -- "$path"
+          if [ "$SPORT" = mlb ]; then
+            # MLB predates sport subdirectories: its publishers write to
+            # public/data and public/data/tomorrow, not public/data/mlb.
+            # Scope staging to those exact legacy publisher files.
+            test -d "$web/public/data"
+            for file in all_games weather rankings hr_targets game_projections market_lines injury_report; do
+              target_path="public/data/$file.json"
+              if [ -f "$web/$target_path" ] || git -C "$web" ls-files --error-unmatch "$target_path" >/dev/null 2>&1; then
+                git -C "$web" add -A -- "$target_path"
+              fi
+            done
+            for file in all_games weather rankings game_projections market_lines; do
+              target_path="public/data/tomorrow/$file.json"
+              if [ -f "$web/$target_path" ] || git -C "$web" ls-files --error-unmatch "$target_path" >/dev/null 2>&1; then
+                git -C "$web" add -A -- "$target_path"
+              fi
+            done
+          else
+            if [ ! -d "$web/$path" ]; then
+              echo "::error::Expected sport feed directory missing: $path"
+              exit 1
+            fi
+            git -C "$web" add -A -- "$path"
+          fi
           # Reject malformed changed JSON before allowing the publisher to use it.
           python - "$web" <<'PY'
           import json
