@@ -53,6 +53,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: dylhauck/alpha-wagerz-model
+          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
           path: ${{ matrix.sport == 'mls' && '.' || 'alpha-wagerz-model' }}
           fetch-depth: 1
           ref: ${{ github.sha }}
@@ -514,12 +515,10 @@ jobs:
 
           echo "Updated Statcast master and metadata saved to R2."
 
-      - name: Stage verified sport changes for central publishing
+      - name: Publish this sport's data
+        if: github.ref_name == 'main'
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/sport-patch"
-          target="$RUNNER_TEMP/sport-patch"
-          : > "$target/model.patch"
           if [ "$SPORT" = mls ]; then
             web=website
             path=public/data/mls
@@ -532,9 +531,14 @@ jobs:
                 # Preserve model data tracked by the original daily workflow,
                 # but never package the large external Statcast master.
                 # Stage from repository root so Git honors ignored data directories.
-                # Apply the sport scope and Statcast exclusion when exporting the patch.
+                # Apply the sport scope and Statcast exclusion before committing.
                 git -C alpha-wagerz-model add -A
-                git -C alpha-wagerz-model diff --cached --binary --full-index -- ":(glob)data/*/$SPORT/**" ':(exclude,glob)data/raw/mlb/statcast/**' > "$target/model.patch"
+                # Keep only this sport's non-ignored changes staged.
+                git -C alpha-wagerz-model diff --cached --name-only --no-renames -z -- ":(glob)data/*/$SPORT/**" ':(exclude,glob)data/raw/mlb/statcast/**' > "$RUNNER_TEMP/model-files"
+                git -C alpha-wagerz-model reset --quiet HEAD
+                if [ -s "$RUNNER_TEMP/model-files" ]; then
+                  git -C alpha-wagerz-model --literal-pathspecs add -A --pathspec-from-file="$RUNNER_TEMP/model-files" --pathspec-file-nul
+                fi
                 ;;
             esac
           fi
@@ -579,132 +583,37 @@ jobs:
                   with path.open(encoding="utf-8") as handle:
                       json.load(handle, parse_constant=reject_constant)
           PY
-          git -C "$web" diff --cached --binary --full-index > "$target/web.patch"
-
-      - name: Upload sport changes
-        uses: actions/upload-artifact@v4
-        with:
-          name: sport-patch-${{ matrix.sport }}
-          path: ${{ runner.temp }}/sport-patch/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
-
-  publish:
-    name: Verify & Publish
-    needs: sport-update
-    if: ${{ always() && !cancelled() && github.ref_name == 'main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout current model main
-        uses: actions/checkout@v6
-        with:
-          repository: dylhauck/alpha-wagerz-model
-          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
-          path: alpha-wagerz-model
-          ref: main
-          fetch-depth: 1
-
-      - name: Checkout current website main
-        uses: actions/checkout@v6
-        with:
-          repository: dylhauck/alpha-wagerz-web
-          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
-          path: alpha-wagerz-web
-          ref: main
-          fetch-depth: 1
-
-      - name: Download successful sport changes
-        uses: actions/download-artifact@v4
-        with:
-          pattern: sport-patch-*
-          path: sport-patches
-
-      - name: Verify and combine successful sports
-        id: combine
-        run: |
-          python - <<'PY'
-          import os
-          import subprocess
-          from pathlib import Path
-
-          sports = ("nba", "nfl", "nhl", "mlb", "ufc", "wnba", "ncaa-basketball",
-                    "ncaa-football", "ncaa-baseball", "mls")
-          repos = {"model": "alpha-wagerz-model", "web": "alpha-wagerz-web"}
-          missing = []
-          accepted = []
-
-          def git(repo, *args):
-              return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
-
-          for sport in sports:
-              root = Path("sport-patches") / ("sport-patch-" + sport)
-              patches = {kind: (root / (kind + ".patch")).resolve() for kind in repos}
-              if not all(p.is_file() for p in patches.values()):
-                  missing.append(sport)
-                  print(f"::warning::{sport}: no successful job artifact; retaining previous data.")
-                  continue
-              pending = []
-              for kind, patch in patches.items():
-                  if not patch.stat().st_size:
-                      continue
-                  repo = repos[kind]
-                  if git(repo, "apply", "--check", "--index", str(patch)).returncode == 0:
-                      pending.append((repo, patch))
-                  elif git(repo, "apply", "--check", "--reverse", "--index", str(patch)).returncode == 0:
-                      print(f"{sport}: {kind} changes already published.")
-                  else:
-                      missing.append(sport)
-                      print(f"::warning::{sport}: {kind} patch conflicts with newer data; not overwriting it.")
-                      break
-              else:
-                  for repo, patch in pending:
-                      result = git(repo, "apply", "--index", str(patch))
-                      if result.returncode:
-                          raise RuntimeError(f"{sport}: unexpected patch failure: {result.stderr}")
-                  accepted.append(sport)
-                  continue
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("missing=" + ",".join(missing) + "\n")
-              output.write("accepted=" + ",".join(accepted) + "\n")
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("### Alpha Wagerz daily publication\n\n")
-              summary.write("Verified: " + (", ".join(accepted) or "none") + "\n\n")
-              summary.write("Not refreshed: " + (", ".join(missing) or "none") + "\n")
-          PY
-
-      - name: Publish combined model and website data
-        run: |
-          set -euo pipefail
-          for repo in alpha-wagerz-model alpha-wagerz-web; do
-            (
-              cd "$repo"
-              git config user.name "Alpha Wagerz Automation"
-              git config user.email "actions@github.com"
-              if git diff --cached --quiet; then
-                echo "$repo: no changes."
+          publish() (
+            cd "$1"
+            if git diff --cached --quiet; then
+              echo "$SPORT: no changes in $1"
+              exit 0
+            fi
+            git config user.name "Alpha Wagerz Automation"
+            git config user.email "actions@github.com"
+            git commit -m "Automated $SPORT data update"
+            for attempt in 1 2 3 4 5; do
+              # Fetch only the latest tip. Replay just our own data commit,
+              # avoiding deep history downloads on shallow runners.
+              git fetch --depth=1 origin main
+              base="$(git rev-parse HEAD^)"
+              git rebase --onto FETCH_HEAD "$base" || {
+                git rebase --abort
+                echo "::error::$SPORT publication conflicts with newer data in $1"
+                exit 1
+              }
+              if git push origin HEAD:main; then
+                echo "$SPORT published to $1"
                 exit 0
               fi
-              git commit -m "Automated daily Alpha Wagerz sport updates"
-              for attempt in 1 2 3 4 5; do
-                git fetch --deepen=20 origin main
-                git rebase origin/main || {
-                  git rebase --abort
-                  echo "::error::$repo changed during publication; refusing to overwrite."
-                  exit 1
-                }
-                if git push origin HEAD:main; then exit 0; fi
-                sleep 2
-              done
-              exit 1
-            )
-          done
-
-      - name: Report incomplete refresh after publishing successful sports
-        if: ${{ steps.combine.outputs.missing != '' || needs.sport-update.result != 'success' }}
-        env:
-          MISSING: ${{ steps.combine.outputs.missing }}
-        run: |
-          echo "::error::One or more sport jobs were incomplete: $MISSING. Verified sports were published; rerun failed jobs to recover."
-          exit 1
+              # If rebase dropped an already-published commit, nothing remains.
+              if [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ]; then exit 0; fi
+              sleep "$attempt"
+            done
+            echo "::error::$SPORT publication failed after five attempts in $1"
+            exit 1
+          )
+          if [ "$SPORT" != mls ] && [[ "$SPORT" != ncaa-* ]]; then
+            publish alpha-wagerz-model
+          fi
+          publish "$web"
