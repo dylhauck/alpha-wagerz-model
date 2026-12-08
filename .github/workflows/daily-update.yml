@@ -531,8 +531,10 @@ jobs:
                 path="public/data/$SPORT"
                 # Preserve model data tracked by the original daily workflow,
                 # but never package the large external Statcast master.
-                git -C alpha-wagerz-model add -A -- data ':(exclude,glob)data/raw/mlb/statcast/**'
-                git -C alpha-wagerz-model diff --cached --binary --full-index -- ":(glob)data/*/$SPORT/**" > "$target/model.patch"
+                # Stage from repository root so Git honors ignored data directories.
+                # Apply the sport scope and Statcast exclusion when exporting the patch.
+                git -C alpha-wagerz-model add -A
+                git -C alpha-wagerz-model diff --cached --binary --full-index -- ":(glob)data/*/$SPORT/**" ':(exclude,glob)data/raw/mlb/statcast/**' > "$target/model.patch"
                 ;;
             esac
           fi
