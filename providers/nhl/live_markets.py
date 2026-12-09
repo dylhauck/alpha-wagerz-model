@@ -186,6 +186,43 @@ def parse_shots_props(markets, game_id, book):
     return rows
 
 
+def parse_goal_props(markets, game_id, book):
+    """Accept explicit anytime scorer or over 0.5 player goals only."""
+    from providers.nba.nba_live_markets import american
+    grouped = {}
+    for market in markets:
+        if not isinstance(market, dict):
+            continue
+        name = norm(market.get("name") or market.get("market"))
+        if name not in ("anytimegoalscorer", "anytimegoalscorers", "anytimegoal", "playergoals", "playerprops"):
+            continue
+        for row in market.get("odds") or market.get("outcomes") or market.get("selections") or []:
+            if not isinstance(row, dict):
+                continue
+            label = str(row.get("label") or row.get("name") or "").strip()
+            line = row.get("hdp", row.get("line", row.get("point")))
+            try:
+                line = float(line) if line is not None else None
+            except (ValueError, TypeError):
+                continue
+            if name in ("playerprops", "playergoals"):
+                match = re.fullmatch(r"(.*?)\s*\((?:Goals|Player Goals)\)", label, re.I)
+                if line != .5 or (name == "playerprops" and not match):
+                    continue
+                if match:
+                    label = match[1].strip()
+                price = american(row.get("over"))
+            else:
+                if line is not None and line != .5:
+                    continue
+                price = american(row.get("over", row.get("yes", row.get("odds", row.get("price")))))
+            if not label or price is None or abs(price) < 100:
+                continue
+            grouped.setdefault(norm(label), []).append({"game_id": game_id, "player_name": label,
+                "prop_type": "anytime_goal", "line": .5, "yes_odds": price, "bookmaker": book})
+    return [rows[0] for rows in grouped.values() if len({r["yes_odds"] for r in rows}) == 1]
+
+
 def build_nhl_live_markets():
     key = os.getenv("ODDS_API_IO_KEY")
     if not key:
@@ -243,6 +280,7 @@ def build_nhl_live_markets():
                 found=next(((name, markets) for name,markets in entries if norm(name)==norm(book)),None)
                 if found:
                     player_props.extend(parse_shots_props(found[1], game["game_id"], found[0]))
+                    player_props.extend(parse_goal_props(found[1], game["game_id"], found[0]))
                     converted=hockey_markets(found[1])
                     parsed,partial=parse_team(found[0],converted)
                     recognized=[m.get("name") for m in converted if isinstance(m,dict) and re.match(r"^Q[123] ",str(m.get("name","")))]
