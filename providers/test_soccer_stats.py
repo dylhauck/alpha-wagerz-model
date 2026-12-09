@@ -64,3 +64,34 @@ class SoccerStatsTests(unittest.TestCase):
         self.assertTrue(all(g["away_team_id"]=="b" for g in queue[:5]))
         self.assertEqual(len({g["game_id"] for g in queue}),len(games))
         self.assertEqual(len(balanced_team_queue(games,{"a","b"})),len(games))
+
+    def test_single_day_backfill_continues_after_one_failed_date(self):
+        from types import SimpleNamespace
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from datetime import date
+        from providers.soccer_stats import enrich_espn
+        from providers.mls import update
+        import requests
+        teams={"a":{"name":"Arsenal","abbr":"ARS"},"b":{"name":"Chelsea","abbr":"CHE"}}
+        games=[{"game_id":"odds-"+str(n),"game_date":f"2026-11-{n:02d}","game_datetime_utc":f"2026-11-{n:02d}T20:00:00Z",
+                "away_team_id":"a","home_team_id":"b","scores":{"Full Game":[1,2]}} for n in (1,2,3)]
+        called=[]
+        def get(path,params):
+            key=params["dates"];called.append(key)
+            self.assertEqual(len(key),8)
+            if key.endswith("03"):raise requests.HTTPError("bad day")
+            return {"events":[{"day":key[-2:]}]}
+        def parse(e,source):
+            source.update({"1":{"name":"Arsenal","abbr":"ARS"},"2":{"name":"Chelsea","abbr":"CHE"}})
+            g=next(g for g in games if g["game_date"].endswith(e["day"]))
+            return {**g,"game_id":"espn-"+e["day"],"away_team_id":"1","home_team_id":"2","status":"STATUS_FULL_TIME"}
+        def summaries(games,teams,**kw):
+            return [{"game_id":g["game_id"],"game_date":g["game_date"],"team_id":"1","opponent_id":"2","player_id":"7","goals":1} for g in games],{}
+        with TemporaryDirectory() as tmp:
+            m=SimpleNamespace(CACHE=Path(tmp),get=get,write=update.write,parse_game=parse,player_history=summaries,roster=lambda *a:{"1":{"7"}})
+            rows,_,_,coverage=enrich_espn(m,"eng.1",games,games[:1],teams,date(2026,12,9),lambda *a:{})
+            self.assertEqual(len(called),3)
+            self.assertEqual(len(rows),2)
+            self.assertEqual(coverage["matches_with_players"],2)
+            self.assertEqual(len(coverage["errors"]),1)

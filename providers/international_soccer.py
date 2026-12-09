@@ -377,24 +377,42 @@ def run_league(label,today,now):
     profiles=pp.recent_profiles(regulation)
     cutoff=(today-timedelta(days=365)).isoformat()
     current_regulation=m.aggregate_players([r for r in regulation if r["game_date"]>=cutoff])
+    graph_history=history;graph_rows=regulation
+    if code=="uefa.champions" and fallback and not os.getenv("SOCCER_STATS_API_KEY","").strip():
+        from providers.soccer_stats import domestic_graph_history
+        extra_games,extra_rows=domestic_graph_history(m,teams,ids,rosters,history,regulation)
+        graph_history=history+extra_games
+        graph_rows=pp.regulation_rows(graph_history,regulation+extra_rows)
+        coverage["domestic_graph_matches"]=len(extra_games)
     projected=[]
     for g in active:
         models={p:v for p in m.PERIODS if (v:=forecast(g,p)) is not None}
         market=markets.get(g["game_id"],{})
         scorers=m.graph_scorers(g,current_regulation,rosters,reports,{},market)
         scorer_picks=m.matchup_scorer_picks(g,models.get("Full Game"),scorers,history,regulation,require_odds=False,lookback_days=365)
-        # The graph can show lower-sample estimates; picks still require ten appearances.
-        graph_models=m.matchup_scorer_picks(g,models.get("Full Game"),scorers,history,regulation,require_odds=False,minimum_samples=5,lookback_days=365)
+        # Use actual pregame appearance samples. For a sparse club, domestic
+        # results supplement the graph; never change its published pick model.
+        graph_cutoff=(m.stamp(g["game_datetime_utc"]).date()-timedelta(days=365)).isoformat()
+        observed=[r for r in graph_rows if graph_cutoff<=r["game_date"]<g["game_date"]]
+        graph_players=m.aggregate_players(observed)
+        graph_scorers=m.graph_scorers(g,graph_players,rosters,reports,{},market)
+        # Three observed games may be displayed as a provisional historical
+        # estimate for a team with no five-appearance players, not a betting pick.
+        present={r["team_id"] for r in graph_scorers}
+        graph_scorers+= [r for r in m.graph_scorers(g,graph_players,rosters,reports,{},market,minimum_samples=3)
+                         if r["team_id"] not in present]
+        graph_models=m.matchup_scorer_picks(g,models.get("Full Game"),graph_scorers,graph_history,observed,require_odds=False,minimum_samples=5,lookback_days=365)
         graph_by={(r["team_id"],r["player_id"]):r for r in graph_models}
-        for r in scorers:
+        for r in graph_scorers:
             estimate=graph_by.get((r["team_id"],r["player_id"]))
             r["graph_probability"]=estimate["probability"] if estimate else r["probability"]
             r["graph_samples"]=estimate["model_samples"] if estimate else r["goals_samples"]
             r["graph_basis"]="matchup" if estimate else "historical"
+            r["graph_scope"]="club competitions" if code=="uefa.champions" and any(x["game_id"].startswith("espn-domestic-") for x in observed if x["team_id"]==r["team_id"] and x["player_id"]==r["player_id"]) else "competition"
         game_profiles=pp.player_game_data(g,current_regulation,rosters,reports,{},market,regulation,scorers,scorer_picks,m.norm)
         picks=[p for p in m.candidates(g,models.get("Full Game"),market.get("Full Game",{}),scorer_picks) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]+pp.prop_candidates(g,game_profiles)
         h2h=pp.head_to_head(g,history)
-        projected.append({**g,"league":label,"projections":models,"markets":market,"scorers":scorers,"history":h2h,"picks":picks,"player_details":game_profiles})
+        projected.append({**g,"league":label,"projections":models,"markets":market,"scorers":graph_scorers,"history":h2h,"picks":picks,"player_details":game_profiles})
     archive_path=folder/"archive.json"
     archived=json.loads(archive_path.read_text()) if archive_path.exists() else {}
     for g in projected:archived.setdefault(g["game_id"],g)

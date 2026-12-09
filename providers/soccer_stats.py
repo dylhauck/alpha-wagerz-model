@@ -29,6 +29,8 @@ def source_team_matches(teams,source_teams):
     result={}
     for sid,t in source_teams.items():
         candidates=set().union(*(aliases[k] for k in team_keys(t.get("name"))))
+        if not candidates:
+            candidates=set().union(*(aliases[k] for name in t.get("aliases",[]) if name and len(u.norm(name))>=5 for k in team_keys(name)))
         if len(candidates)==1:result[sid]=next(iter(candidates))
     # A source competition should never contain two different IDs for one club.
     counts=defaultdict(list)
@@ -200,74 +202,57 @@ def enrich_espn(m,code,history,active,teams,today,availability):
     m.ESPN="https://site.web.api.espn.com/apis/site/v2/sports/soccer/"+code
     directory=m.CACHE/"espn-enrichment"
     source_teams={};source_games={}
-    days=sorted({g["game_date"] for g in history if g.get("scores",{}).get("Full Game")},reverse=True)
-    # Fetch whole matchweeks rather than only 12 individual dates.
-    week_days=defaultdict(list)
-    fixtures_by_week=defaultdict(list)
-    for day in days:
-        d=date.fromisoformat(day);week_days[d-timedelta(days=d.weekday())].append(day)
+    # ESPN's web scoreboard accepts single-day queries, but returned HTTP
+    # errors for date ranges. Never let one failed range cancel the backfill.
+    priority_order={g["game_id"]:i for i,g in enumerate(u.balanced_team_queue(history,ids,target=24))}
+    by_day=defaultdict(list)
     for g in history:
-        d=date.fromisoformat(g["game_date"])
-        fixtures_by_week[d-timedelta(days=d.weekday())].append(g)
-    priority_order={g["game_id"]:i for i,g in enumerate(u.balanced_team_queue(history,ids,target=18))}
-    def week_order(week):
-        return (min((priority_order[g["game_id"]] for g in fixtures_by_week[week]),default=len(history)),-week.toordinal())
-    cached={};weeks=[]
-    def read(path):
+        if g.get("scores",{}).get("Full Game"):by_day[g["game_date"]].append(g)
+    days=sorted(by_day,key=lambda day:(min(priority_order[g["game_id"]] for g in by_day[day]),day))
+    cached={};missing=[]
+    for day in days:
+        path=directory/(day+".json")
         try:
             data=json.loads(path.read_text())
-            if isinstance(data,list):return data
-        except (OSError,ValueError):pass
-        return None
-    for week,days_in_week in week_days.items():
-        end=min(week+timedelta(days=6),today)
-        path=directory/("week-"+week.isoformat()+"-"+end.isoformat()+".json")
-        data=read(path)
-        if data is not None:
-            cached[week.isoformat()+"-week"]=data;continue
-        missing=False
-        for day in days_in_week:
-            data=read(directory/(day+".json"))
-            if data is None:missing=True
-            else:cached[day]=data
-        if missing:weeks.append((week,end,path))
-    def fetch_range(start,end):
-        query=start.strftime("%Y%m%d") if start==end else start.strftime("%Y%m%d")+"-"+end.strftime("%Y%m%d")
-        result=m.get("scoreboard",{"dates":query,"limit":100})
+            if not isinstance(data,list):raise ValueError("Invalid cache")
+            cached[day]=data
+        except (OSError,ValueError):missing.append(day)
+    def fetch(day):
+        result=m.get("scoreboard",{"dates":day.replace("-",""),"limit":100})
         events=result.get("events")
-        if not isinstance(events,list):raise ValueError("Missing scoreboard")
-        if len(events)>=100:
-            if start==end:raise ValueError("Truncated single-day scoreboard")
-            mid=start+(end-start)//2
-            return fetch_range(start,mid)+fetch_range(mid+timedelta(days=1),end)
+        if not isinstance(events,list) or len(events)>=100:raise ValueError("Missing or truncated scoreboard")
+        if day<today.isoformat() and events:m.write(directory/(day+".json"),events)
         return events
-    def fetch(window):
-        start,end,path=window
-        events=fetch_range(start,end)
-        if end<today:m.write(path,events)
-        return events
-    weeks.sort(key=lambda window:week_order(window[0]))
+    def one(day):
+        try:return day,fetch(day),None
+        except requests.HTTPError as exc:
+            return day,None,"HTTP "+str(exc.response.status_code if exc.response is not None else "unknown")
+        except Exception as exc:return day,None,type(exc).__name__
     errors=[];attempted=0
-    limit=max(1,min(60,int(os.getenv("SOCCER_ESPN_WEEKS_PER_LEAGUE","26"))))
-    if weeks:
-        window=weeks.pop(0);attempted+=1
-        try:cached[window[0].isoformat()+"-week"]=fetch(window)
-        except Exception as exc:errors.append(type(exc).__name__);weeks=[]
-    def one(window):
-        try:return window[0].isoformat()+"-week",fetch(window),None
-        except Exception as exc:return window[0].isoformat()+"-week",None,type(exc).__name__
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for day,events,error in pool.map(one,weeks[:max(0,limit-attempted)]):
-            attempted+=1
-            if error:errors.append(error)
-            elif events is not None:cached[day]=events
+    limit=max(1,min(370,int(os.getenv("SOCCER_ESPN_DAYS_PER_LEAGUE","60"))))
+    # Bounded batches permit isolated failures without hammering a denied endpoint.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for offset in range(0,min(limit,len(missing)),8):
+            batch=missing[offset:min(offset+8,limit)]
+            results=list(pool.map(one,batch));attempted+=len(results)
+            for day,events,error in results:
+                if error:errors.append(error)
+                elif events is not None:cached[day]=events
+            if len(results)>=4 and all(error in ("HTTP 401","HTTP 403","HTTP 429") for _,_,error in results):break
     for events in cached.values():
         for e in events:
             try:g=m.parse_game(e,source_teams)
             except (ValueError,KeyError,TypeError):continue
             if g and "Full Game" in g.get("scores",{}) and g.get("status") in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT"):
                 source_games[g["game_id"]]=g
-    if not source_games:
+    if hasattr(m,"directory"):
+        try:
+            for sid,t in m.directory().items():
+                if sid in source_teams:
+                    t={**source_teams[sid],**t,"aliases":list(dict.fromkeys(source_teams[sid].get("aliases",[])+t.get("aliases",[])))}
+                source_teams[sid]=t
+        except Exception:pass
+    if not source_games and not source_teams:
         return empty("espn_unavailable" if errors else "no_verified_espn_matches")
     crosswalk=source_team_matches(teams,source_teams)
     fixtures=[{"fixture":{"id":g["game_id"],"date":g["game_datetime_utc"],"status":{"short":"FT"}},
@@ -304,3 +289,50 @@ def enrich_espn(m,code,history,active,teams,today,availability):
         "errors":errors[:10],"roster_teams":sum(bool(p) for p in rosters.values()),"summaries":cov,
         "team_coverage":{tid:{"observed_matches":len({r["game_id"] for r in rows if r["team_id"]==tid and r.get("goals") is not None}),
                                "roster_players":len(rosters.get(tid,set()))} for tid in sorted(ids)}}
+
+
+def domestic_graph_history(m,teams,ids,rosters,history,rows):
+    """Reuse verified domestic ESPN box scores for Champions League graphs.
+
+    ESPN athlete IDs are shared across competitions. Match club identities
+    first; only retain rows from a player's verified current club. Keep these
+    samples out of the competition-specific betting model and ticket grading.
+    """
+    known={g["game_id"]:g for g in history}
+    existing={(r["game_id"],r["team_id"],r["player_id"]) for r in rows}
+    extra_games={};extra_rows=[]
+    for code in ("eng.1","esp.1","ger.1","ita.1","fra.1","mex.1"):
+        cache=m.CACHE.parent/code
+        directory=cache/"espn-enrichment"
+        source_teams={};games={}
+        for path in sorted(directory.glob("*.json")):
+            if path.name.startswith("week-"):continue
+            try:events=json.loads(path.read_text())
+            except (OSError,ValueError):continue
+            if not isinstance(events,list):continue
+            for event in events:
+                g=m.parse_game(event,source_teams)
+                if g and g.get("status") in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT") and "Full Game" in g.get("scores",{}):
+                    games[g["game_id"]]=g
+        crosswalk=source_team_matches(teams,source_teams)
+        for sid,g in games.items():
+            tids=(g["away_team_id"],g["home_team_id"])
+            mapped=[crosswalk.get(t,"espn-"+t) for t in tids]
+            if not set(mapped)&set(ids):continue
+            gid="espn-domestic-"+sid
+            if gid in known or gid in extra_games:continue
+            try:sample=json.loads((cache/"summaries"/(sid+".json")).read_text())
+            except (OSError,ValueError):continue
+            if not isinstance(sample,list):continue
+            matched=[]
+            for r in sample:
+                tid=r.get("team_id");opp=r.get("opponent_id")
+                if r.get("game_id")!=sid or r.get("game_date")!=g["game_date"] or {tid,opp}!=set(tids):continue
+                target=crosswalk.get(tid)
+                if target not in ids or r.get("player_id") not in rosters.get(target,set()):continue
+                if (gid,target,r["player_id"]) in existing:continue
+                matched.append({**r,"game_id":gid,"team_id":target,"opponent_id":crosswalk.get(opp,"espn-"+opp),"team":teams[target]["abbr"]})
+            if matched:
+                extra_games[gid]={**g,"game_id":gid,"away_team_id":mapped[0],"home_team_id":mapped[1]}
+                extra_rows.extend(matched)
+    return list(extra_games.values()),extra_rows

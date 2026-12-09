@@ -322,13 +322,13 @@ def roster(teams,ids):
         except Exception:return tid,set()
     with ThreadPoolExecutor(max_workers=5) as pool:return dict(pool.map(one,ids))
 
-def graph_scorers(g,players,rosters,reports,latest_reports,market):
+def graph_scorers(g,players,rosters,reports,latest_reports,market,minimum_samples=5):
     """Historical appearance scoring estimates, not confirmed lineup probabilities."""
     result=[]
     tids=(g["away_team_id"],g["home_team_id"])
     for r in players:
         tid=r["team_id"]
-        if tid not in tids or r["player_id"] not in rosters.get(tid,set()) or r["goals_samples"]<5:continue
+        if tid not in tids or r["player_id"] not in rosters.get(tid,set()) or r["goals_samples"]<minimum_samples:continue
         current=reports.get(tid)
         prior=latest_reports.get(tid)
         # Current dated reports override older official rows for the same player.

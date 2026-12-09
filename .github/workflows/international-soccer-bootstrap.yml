@@ -23,7 +23,7 @@ jobs:
       ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
       ODDS_API_IO_BOOKMAKERS: "FanDuel,DraftKings,bet365 NJ,BetRivers,Fanatics"
       SOCCER_STATS_API_KEY: ${{ secrets.SOCCER_STATS_API_KEY }}
-      SOCCER_ESPN_WEEKS_PER_LEAGUE: "60"
+      SOCCER_ESPN_DAYS_PER_LEAGUE: "370"
       SOCCER_ESPN_SUMMARIES_PER_LEAGUE: "450"
     steps:
       - uses: actions/checkout@v6
