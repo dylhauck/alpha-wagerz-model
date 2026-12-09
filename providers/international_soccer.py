@@ -107,6 +107,53 @@ def settle_pick(p,g,player_rows):
     else:return "pending"
     return "win" if value>0 else "loss" if value<0 else "push"
 
+def ticket_groups(picks):
+    """Single source of truth for published and archived tickets, distinct matches only."""
+    import math
+    categories=("Moneylines","Spreads","Over / Unders","Combos","Anytime Goal Scorer")
+    unique={}
+    for p in picks:
+        o,prob=p.get("odds"),p.get("probability")
+        if p.get("category") not in categories or not isinstance(o,int) or abs(o)<100 or abs(o)>100000 or not isinstance(prob,(float,int)) or not 0<prob<1:continue
+        d=1+o/100 if o>0 else 1+100/-o
+        if p["category"]!="Anytime Goal Scorer" and prob<=1/d:continue
+        k=(p["game_id"],p["category"],p["label"])
+        if k not in unique or o>unique[k]["odds"]:unique[k]=p
+    legs=sorted(unique.values(),key=lambda p:(-p["probability"],p["game_id"],p["label"]))
+    def ticket(ls):
+        return {"legs":ls,"d":math.prod(1+p["odds"]/100 if p["odds"]>0 else 1+100/-p["odds"] for p in ls),"p":math.prod(p["probability"] for p in ls)}
+    groups={}
+    for category in categories:
+        pool=[p for p in legs if category==p["category"] or category=="Combos"]
+        groups["Straight Bets:"+category]=[ticket([p]) for p in pool if p["odds"]>=-150][:6]
+        for mode,threshold in (("Parlays",6),("Lottos",101)):
+            chosen=[];seen=set()
+            for start in range(min(len(pool),80)):
+                ls=[];ids=set()
+                for p in pool[start:]+pool[:start]:
+                    if p["game_id"] in ids:continue
+                    ls.append(p);ids.add(p["game_id"])
+                    if len(ls)>=3 and (category!="Combos" or len({x["category"] for x in ls})>=2):
+                        t=ticket(ls[:]);k=tuple(sorted((x["game_id"],x["label"]) for x in ls))
+                        if t["d"]>=threshold and k not in seen:
+                            if not any(len(set(k)&set(old))/max(len(k),len(old))>=.8 for old in seen):
+                                chosen.append(t);seen.add(k)
+                            break
+                    if len(ls)>=20:break
+                if len(chosen)>=6:break
+            groups[mode+":"+category]=chosen
+    return groups
+
+def grade_groups(groups,finals,rows):
+    import copy
+    result=copy.deepcopy(groups)
+    for ts in result.values():
+        for t in ts:
+            for p in t["legs"]:p["grade"]=settle_pick(p,finals.get(p["game_id"]),rows)
+            grades=[p["grade"] for p in t["legs"]]
+            t["grade"]="loss" if "loss" in grades else "pending" if "pending" in grades else "push" if all(g=="push" for g in grades) else "win"
+    return result
+
 def run_league(label,today,now):
     m=competition_module(label);code=COMPETITIONS[label][0]
     folder=DEST/code
@@ -135,6 +182,8 @@ def run_league(label,today,now):
     archive_path=folder/"archive.json"
     archived=json.loads(archive_path.read_text()) if archive_path.exists() else {}
     for g in projected:archived.setdefault(g["game_id"],g)
+    ticket_path=folder/"tickets.json"
+    stored=json.loads(ticket_path.read_text()) if ticket_path.exists() else {}
     finals={g["game_id"]:g for g in history}
     for gid,g in archived.items():
         if gid in finals:
@@ -150,7 +199,16 @@ def run_league(label,today,now):
         d=dates[i] if i<len(dates) else None
         feeds[name]={**meta,"slate_date":d,"games":[g for g in projected if g["game_date"]==d]}
     feeds["previous"]={**meta,"slate_date":previous,"games":[g for g in archived.values() if previous and g["game_date"]==previous and g.get("scores",{}).get("Full Game")]}
-    return code,feeds,archived
+    for name in ("current","next"):
+        feed=feeds[name];d=feed["slate_date"]
+        # Publish immutable groups made from the same pregame snapshots shown in Previous Slate.
+        if d and d not in stored:
+            captured=[g for g in archived.values() if g["game_date"]==d and m.stamp(g["game_datetime_utc"])>now]
+            stored[d]=ticket_groups([p for g in captured for p in g.get("picks",[])])
+        feed["ticket_groups"]=stored.get(d,{})
+    feeds["previous"]["ticket_groups"]=grade_groups(stored.get(previous,{}),finals,rows)
+    stored={d:groups for d,groups in stored.items() if d>=cutoff}
+    return code,feeds,archived,stored
 
 def run():
     from dotenv import load_dotenv
@@ -159,8 +217,9 @@ def run():
     status={}
     # Sequential league updates keep the shared sportsbook quota bounded.
     for label in COMPETITIONS:
+        if os.getenv("INTERNATIONAL_SOCCER_LEAGUE") and COMPETITIONS[label][0]!=os.environ["INTERNATIONAL_SOCCER_LEAGUE"]:continue
         try:
-            code,feeds,archive=run_league(label,today,now)
+            code,feeds,archive,stored=run_league(label,today,now)
             folder=DEST/code
             for name,feed in feeds.items():
                 assert len({g["game_id"] for g in feed["games"]})==len(feed["games"])
@@ -170,12 +229,15 @@ def run():
                 json.dumps(feed,allow_nan=False)
             for name,feed in feeds.items():shared.write(folder/name/"slate.json",feed)
             shared.write(folder/"archive.json",archive)
+            shared.write(folder/"tickets.json",stored)
             status[label]={"code":code,"status":"ok","games":{k:len(v["games"]) for k,v in feeds.items()}}
         except Exception as exc:
             status[label]={"code":COMPETITIONS[label][0],"status":"unavailable","error":type(exc).__name__}
             print(label,"update failed:",type(exc).__name__,flush=True)
     if not any(v["status"]=="ok" for v in status.values()):raise RuntimeError("All international soccer league updates failed")
-    shared.write(DEST/"index.json",{"generated_at":now.isoformat(),"leagues":status})
+    index=DEST/"index.json"
+    prior=json.loads(index.read_text()).get("leagues",{}) if index.exists() else {}
+    shared.write(index,{"generated_at":now.isoformat(),"leagues":{**prior,**status}})
     print(json.dumps(status),flush=True)
 
 if __name__=="__main__":run()
