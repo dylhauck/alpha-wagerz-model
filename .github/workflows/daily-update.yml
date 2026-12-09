@@ -321,7 +321,7 @@ jobs:
 
       - name: Run selected core sport pipeline
         id: full_update
-        if: ${{ !startsWith(matrix.sport, 'ncaa-') && matrix.sport != 'mls' }}
+        if: ${{ contains(fromJSON('["nba","nfl","nhl","mlb","ufc","wnba"]'), matrix.sport) }}
         working-directory: alpha-wagerz-model
         env:
           STATCAST_RESTORE: ${{ steps.statcast_restore.outcome }}
