@@ -251,6 +251,7 @@ def odds_schedule(m,label,teams,today):
         if not isinstance(data,list):raise ValueError("Invalid odds provider "+endpoint+" response")
         return data
     catalog=get("leagues",sport="football",all="true")
+    print(label,"provider league matches:",[(x.get("slug"),x.get("name")) for x in catalog if isinstance(x,dict) and league_matches(x,COMPETITIONS[label][1])],flush=True)
     slugs={x["slug"] for x in catalog if isinstance(x,dict) and x.get("slug") and league_matches(x,COMPETITIONS[label][1])}
     if not slugs:raise RuntimeError("No verified odds league for "+label)
     games={}
@@ -291,10 +292,12 @@ def odds_schedule(m,label,teams,today):
         gid="odds-"+str(eid)
         games[gid]={"game_id":gid,"game_date":dt.astimezone(shared.CT).date().isoformat(),"game_datetime_utc":dt.astimezone(timezone.utc).isoformat(),"away_team_id":ai,"home_team_id":hi,"away_team":teams[ai]["abbr"],"home_team":teams[hi]["abbr"],"venue":None,"neutral":label=="World Cup","state":"post" if finished else "pre","status":"STATUS_FULL_TIME" if finished else "STATUS_SCHEDULED","scores":scores}
     for slug in sorted(slugs):
-        start=today-timedelta(days=730)
+        # Historical events are available starting December 2025, max 31 days per query.
+        from datetime import date
+        start=max(date(2025,12,1),today-timedelta(days=730))
         while start<=today:
-            end=min(start+timedelta(days=6),today)
-            path=m.CACHE/("odds-"+hashlib.sha256(slug.encode()).hexdigest()[:10]+"-"+start.isoformat()+".json")
+            end=min(start+timedelta(days=29),today)
+            path=m.CACHE/("odds-v2-"+hashlib.sha256(slug.encode()).hexdigest()[:10]+"-"+start.isoformat()+".json")
             if end<today-timedelta(days=7) and path.exists():
                 batch=json.loads(path.read_text())
             else:
@@ -302,18 +305,47 @@ def odds_schedule(m,label,teams,today):
                 if end<today-timedelta(days=7):m.write(path,batch)
             for e in batch:parse(e,slug,True)
             start=end+timedelta(days=1)
-        for e in get("events",sport="football",league=slug,status="pending"):parse(e,slug,False)
-    if not any(g["scores"] for g in games.values()):raise RuntimeError("No verified regulation history in odds provider")
+        for e in get("events",sport="football",league=slug,status="pending",limit=5000,**{"from":now.isoformat(),"to":(now+timedelta(days=60)).isoformat()}):parse(e,slug,False)
+    if not any(g["scores"] for g in games.values()):print(label,"No verified regulation history; projections withheld",flush=True)
+    if not teams:raise RuntimeError("No verified teams in odds provider")
     return sorted(games.values(),key=lambda g:g["game_datetime_utc"])
+
+def odds_direct_markets(m,games):
+    from providers.bookmakers import configured_books
+    from providers.nba.nba_live_markets import api_get
+    from providers.odds_bulk import fetch_many
+    from providers.ufc.markets import snapshot_books
+    key=os.environ["ODDS_API_IO_KEY"];books=configured_books()
+    ids={g["game_id"].removeprefix("odds-"):g["game_id"] for g in games}
+    if not ids:return {},{"status":"no_games"}
+    snaps=fetch_many(ids,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":",".join(books)}),lambda es:api_get("odds/multi",{"apiKey":key,"eventIds":",".join(es),"bookmakers":",".join(books)}),workers=3)
+    result={}
+    for eid,gid in ids.items():
+        snap=snaps.get(eid,{})
+        if str(snap.get("id",snap.get("eventId","")))!=eid or snap.get("status") not in (None,"pending"):continue
+        parts={}
+        for book,items in snapshot_books(snap).items():
+            if shared.norm(book) not in {shared.norm(b) for b in books}:continue
+            for period,markets in m.parse_markets(book,items).items():
+                for kind,value in markets.items():
+                    target=parts.setdefault(period,{})
+                    if kind=="scorers":target.setdefault(kind,[]).extend(value)
+                    else:target.setdefault(kind,value)
+        result[gid]=parts
+    return result,{"status":"ok" if any(result.values()) else "no_verified_markets","matched":len(result),"requested":len(ids)}
 
 def run_league(label,today,now):
     m=competition_module(label);code=COMPETITIONS[label][0]
     folder=DEST/code
-    teams=m.directory();fallback=False
-    try:games=m.schedule(teams,today)
-    except Exception as exc:
-        print(label,"ESPN unavailable; switching to licensed provider:",type(exc).__name__,flush=True)
-        games=odds_schedule(m,label,teams,today);fallback=True
+    # ESPN returned widespread 403s in Actions. Use licensed data by default.
+    teams={};fallback=True
+    if os.getenv("INTERNATIONAL_SOCCER_SOURCE","odds").lower()=="espn":
+        try:
+            teams=m.directory();games=m.schedule(teams,today);fallback=False
+        except Exception as exc:
+            print(label,"ESPN unavailable; switching to licensed provider:",type(exc).__name__,flush=True)
+            teams={};games=odds_schedule(m,label,teams,today)
+    else:games=odds_schedule(m,label,teams,today)
     history=[g for g in games if g["scores"] and m.stamp(g["game_datetime_utc"])<now]
     pending=[g for g in games if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now and g["away_team_id"] in teams and g["home_team_id"] in teams]
     # Exclude unresolved placeholder identities.
@@ -325,7 +357,7 @@ def run_league(label,today,now):
     rows,coverage=([],{"matches_with_players":0,"historical_matches":len(history),"status":"unavailable_from_schedule_provider"}) if fallback else m.player_history(history,teams)
     players={str(y):m.aggregate_players([r for r in rows if r["game_date"].startswith(str(y))]) for y in (today.year,today.year-1)}
     rosters={} if fallback else m.roster(teams,ids);reports={tid:None for tid in ids} if fallback else availability(m,teams,ids,today)
-    markets,market_status=m.markets(active,teams)
+    markets,market_status=odds_direct_markets(m,active) if fallback else m.markets(active,teams)
     projected=[]
     for g in active:
         models={p:v for p in m.PERIODS if (v:=forecast(g,p)) is not None}
