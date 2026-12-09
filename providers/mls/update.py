@@ -215,7 +215,25 @@ def balanced_missing(games):
             for y in years if i<len(groups[y])]
 
 
-def player_history(history,teams,full_backfill=False):
+def balanced_team_queue(games,priority_team_ids,covered=None,target=18):
+    """Allocate historical requests across slate teams before general backfill."""
+    priority=set(priority_team_ids or ())
+    counts=Counter(covered or {})
+    remaining=sorted(games,key=lambda g:(g["game_date"],g["game_id"]),reverse=True)
+    ordered=[]
+    while remaining and priority:
+        def score(g):
+            tids={g["away_team_id"],g["home_team_id"]}&priority
+            deficits=[target-counts[t] for t in tids if counts[t]<target]
+            return (max(deficits,default=0),sum(deficits),g["game_date"],g["game_id"])
+        best=max(remaining,key=score)
+        if score(best)[0]<=0:break
+        remaining.remove(best);ordered.append(best)
+        for tid in {best["away_team_id"],best["home_team_id"]}&priority:counts[tid]+=1
+    return ordered+balanced_missing(remaining)
+
+
+def player_history(history,teams,full_backfill=False,priority_team_ids=None,max_requests=None):
     # Keep the existing cache; balance missing matches across both seasons.
     candidates=list({g["game_id"]:g for g in history if "Full Game" in g["scores"]}.values())
     cached={};missing=[]
@@ -238,8 +256,12 @@ def player_history(history,teams,full_backfill=False):
             if rows:write(CACHE/"summaries"/(g["game_id"]+".json"),rows)
             return rows
         except Exception:return []
-    queue=balanced_missing(missing)
-    if not full_backfill:queue=queue[:60]
+    if priority_team_ids:
+        covered=Counter(tid for batch in cached.values() for tid in {r["team_id"] for r in batch if r.get("goals") is not None})
+        queue=balanced_team_queue(missing,priority_team_ids,covered)
+    else:queue=balanced_missing(missing)
+    if max_requests is not None:queue=queue[:max(0,max_requests)]
+    elif not full_backfill:queue=queue[:60]
     # The dedicated bootstrap can attempt all missing matches. A soft time
     # budget leaves time for publishing and saving cache on slow providers.
     deadline=time.monotonic()+(15*60 if full_backfill else 5*60)
@@ -466,13 +488,15 @@ def markets(games,teams):
                        "quoted":quoted,"events_found":len(events),"books":books,"leagues":slugs,"league_candidates":nearby,"unmatched_events":unmatched}
     except Exception as e:return {},{"status":"provider_error","error":type(e).__name__}
 
-def matchup_scorer_picks(g,model,scorers,history,rows,require_odds=True):
+def matchup_scorer_picks(g,model,scorers,history,rows,require_odds=True,minimum_samples=10,lookback_days=None):
     """Conservative, uncalibrated pregame estimates using observed regulation appearances."""
     if not model:return []
     tids=(g["away_team_id"],g["home_team_id"])
     # Exclude extra-time and shootout matches from player scoring samples.
+    from datetime import date
+    cutoff=(date.fromisoformat(g["game_date"])-timedelta(days=lookback_days)).isoformat() if lookback_days else None
     games={x["game_id"]:x for x in history if x["game_date"]<g["game_date"]
-           and x["game_date"][:4]==g["game_date"][:4]
+           and (x["game_date"]>=cutoff if cutoff else x["game_date"][:4]==g["game_date"][:4])
            and x.get("status") in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT")
            and "Full Game" in x["scores"]}
     observed=defaultdict(set);player_rows=defaultdict(dict)
@@ -491,7 +515,7 @@ def matchup_scorer_picks(g,model,scorers,history,rows,require_odds=True):
         recent=sorted((gid for gid in observed[tid] if games[gid]["game_date"]>=first),
                       key=lambda gid:(games[gid]["game_date"],gid))[-24:]
         samples=[gid for gid in recent if gid in appearances]
-        if len(samples)<10:continue
+        if len(samples)<minimum_samples:continue
         scored=sum(appearances[gid]["goals"]>0 for gid in samples)
         if not scored:continue
         actual_rate=sum(games[gid]["scores"]["Full Game"][0 if games[gid]["away_team_id"]==tid else 1]

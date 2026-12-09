@@ -43,7 +43,7 @@ class SoccerStatsTests(unittest.TestCase):
             return {**game,"game_id":"espn-1","away_team_id":"1","home_team_id":"2","status":"STATUS_FULL_TIME"}
         with TemporaryDirectory() as tmp:
             m=SimpleNamespace(CACHE=Path(tmp),get=lambda *a,**k:{"events":[{}]},write=update.write,parse_game=parse,
-                player_history=lambda *a:([row],{}),roster=lambda *a:{"1":{"7"}})
+                player_history=lambda *a,**kw:([row],{}),roster=lambda *a:{"1":{"7"}})
             rows,rosters,reports,coverage=enrich_espn(m,"eng.1",[game],[upcoming],teams,date(2026,12,9),lambda *a:{"1":None})
             self.assertEqual(rows[0]["game_id"],"odds-1")
             self.assertEqual(rows[0]["team_id"],"a")
@@ -55,3 +55,12 @@ class SoccerStatsTests(unittest.TestCase):
             rows,rosters,reports,coverage=enrich_espn(m,"eng.1",[game],[upcoming],teams,date(2026,12,9),lambda *a:{})
             self.assertEqual(rows,[])
             self.assertEqual(coverage["status"],"espn_unavailable")
+
+    def test_team_balanced_backfill_prevents_one_sided_coverage(self):
+        from providers.mls.update import balanced_team_queue
+        games=[{"game_id":str(i),"game_date":f"2026-12-{i+1:02d}","away_team_id":"a","home_team_id":"x"} for i in range(12)]
+        games.extend({"game_id":"b"+str(i),"game_date":f"2026-11-{i+1:02d}","away_team_id":"b","home_team_id":"y"} for i in range(8))
+        queue=balanced_team_queue(games,{"a","b"},{"a":12},target=5)
+        self.assertTrue(all(g["away_team_id"]=="b" for g in queue[:5]))
+        self.assertEqual(len({g["game_id"] for g in queue}),len(games))
+        self.assertEqual(len(balanced_team_queue(games,{"a","b"})),len(games))
