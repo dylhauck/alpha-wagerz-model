@@ -106,3 +106,27 @@ class SoccerStatsTests(unittest.TestCase):
         teams={str(i):{"name":a} for i,(a,b) in enumerate(pairs)}
         source={"s"+str(i):{"name":b} for i,(a,b) in enumerate(pairs)}
         self.assertEqual(source_team_matches(teams,source),{"s"+str(i):str(i) for i in range(len(pairs))})
+
+
+    def test_display_history_is_pre_match_deduped_and_separates_form(self):
+        from providers.soccer_stats import display_history
+        def game(gid,day,a,h,state="post"):
+            return {"game_id":gid,"game_date":day,"game_datetime_utc":day+"T20:00:00Z",
+                    "away_team_id":a,"home_team_id":h,"state":state,"scores":{"Full Game":[0,0]}}
+        target=game("next","2026-12-09","a","b","pre")
+        previous=game("one","2025-04-01","b","a")
+        h2h,form=display_history(target,[previous,dict(previous,game_id="duplicate"),
+            game("form","2026-12-01","a","c"),game("today","2026-12-09","a","b"),
+            game("future","2027-01-01","a","b"),game("live","2026-12-08","a","b","in")])
+        self.assertEqual([r["game_id"] for r in h2h],["one"])
+        self.assertEqual([r["game_id"] for r in form["a"]],["form","one"])
+        self.assertEqual([r["game_id"] for r in form["b"]],["one"])
+
+    def test_display_opponent_stats_uses_only_observed_pre_match_appearances(self):
+        from providers.soccer_stats import display_opponent_stats
+        g={"game_date":"2026-12-09"}
+        details=[{"player_id":"7","opponent_id":"b","opponent_stats":{"games":0}}]
+        row={"player_id":"7","opponent_id":"b","game_id":"one","game_date":"2025-04-01","goals":1}
+        result=display_opponent_stats(g,details,[row,row,dict(row,game_id="future",game_date="2026-12-10"),dict(row,game_id="other",opponent_id="c")])
+        self.assertEqual(result[0]["opponent_stats"]["games"],1)
+        self.assertEqual(result[0]["opponent_stats"]["goals"],1)

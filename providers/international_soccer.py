@@ -455,6 +455,11 @@ def run_league(label,today,now):
         graph_history=history+extra_games
         graph_rows=pp.regulation_rows(graph_history,regulation+extra_rows)
         coverage["domestic_graph_matches"]=len(extra_games)
+    from providers.soccer_stats import supplemental_match_history,display_history,display_opponent_stats
+    extra_history,extra_opponent_rows,history_coverage=supplemental_match_history(m,code,history,active,teams,coverage,today)
+    display_results=history+extra_history
+    display_rows=regulation+extra_opponent_rows
+    coverage["matchup_history"]=history_coverage
     projected=[]
     for g in active:
         is_pregame=g in pregame
@@ -496,8 +501,9 @@ def run_league(label,today,now):
             # an archived price. Keep an existing graph if coverage regresses.
             covered={r["team_id"] for r in graph_scorers}
             graph_scorers += [r for r in saved.get("scorers",[]) if r["team_id"] not in covered]
-        h2h=pp.head_to_head(g,history)
-        projected.append({**g,"league":label,"projections":models if is_pregame else saved.get("projections",{}),"markets":market,"scorers":graph_scorers,"history":h2h,"picks":picks,"player_details":game_profiles or saved.get("player_details",[])})
+        h2h,recent_form=display_history(g,display_results)
+        display_profiles=display_opponent_stats(g,[dict(p) for p in (game_profiles or saved.get("player_details",[]))],display_rows)
+        projected.append({**g,"league":label,"projections":models if is_pregame else saved.get("projections",{}),"markets":market,"scorers":graph_scorers,"history":h2h,"recent_form":recent_form,"picks":picks,"player_details":display_profiles})
     for g in projected:
         if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now:archived.setdefault(g["game_id"],g)
     ticket_path=folder/"tickets.json"

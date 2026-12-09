@@ -324,6 +324,7 @@ def enrich_espn(m,code,history,active,teams,today,availability):
     return rows,rosters,reports,{"matches_with_players":len({r["game_id"] for r in rows}),
         "historical_matches":len(history),"status":"ok" if rows else "no_verified_espn_player_data",
         "source":"ESPN public web scoreboard","matched_fixtures":len(matches),"requests_attempted":attempted,
+        "espn_team_ids":{tid:sid for sid,tid in crosswalk.items() if tid in ids},
         "errors":errors[:10],"roster_teams":sum(bool(p) for p in rosters.values()),"summaries":cov,
         "team_coverage":{tid:{"observed_matches":len({r["game_id"] for r in rows if r["team_id"]==tid and r.get("goals") is not None}),
                                "roster_players":len(rosters.get(tid,set()))} for tid in sorted(ids)}}
@@ -374,3 +375,134 @@ def domestic_graph_history(m,teams,ids,rosters,history,rows):
                 extra_games[gid]={**g,"game_id":gid,"away_team_id":mapped[0],"home_team_id":mapped[1]}
                 extra_rows.extend(matched)
     return list(extra_games.values()),extra_rows
+
+
+def display_history(g, history):
+    """Informational results only: strict pre-matchday, no duplicate fixtures."""
+    tids={g["away_team_id"],g["home_team_id"]}
+    unique={}
+    for row in history:
+        if row.get("game_date","")>=g["game_date"] or row.get("state")!="post":continue
+        if not row.get("scores",{}).get("Full Game") or not tids.intersection((row["away_team_id"],row["home_team_id"])):continue
+        key=(row["game_date"],row["away_team_id"],row["home_team_id"])
+        unique.setdefault(key,row)
+    ordered=sorted(unique.values(),key=lambda x:(x["game_date"],x["game_datetime_utc"]),reverse=True)
+    return ([r for r in ordered if {r["away_team_id"],r["home_team_id"]}==tids][:10],
+            {tid:[r for r in ordered if tid in (r["away_team_id"],r["home_team_id"])][:5] for tid in sorted(tids)})
+
+
+def supplemental_match_history(m,code,history,active,teams,coverage,today):
+    """Look up older, all-competition results for active clubs, without training on them.
+
+    Reuse the verified ESPN identity crosswalk. Cache completed season schedules;
+    a missing/denied source is not evidence that clubs never played.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from copy import deepcopy
+    ids={g[k] for g in active for k in ("away_team_id","home_team_id")}
+    mapping={str(sid):tid for tid,sid in coverage.get("espn_team_ids",{}).items() if tid in ids}
+    for tid in ids:
+        if tid.startswith("espn-"):mapping.setdefault(tid[5:],tid)
+        elif tid.isdigit():mapping.setdefault(tid,tid)
+    if not mapping:return [],[],{"schedule_requests":0,"supplemental_results":0,"status":"no_verified_team_crosswalk"}
+    old=m.ESPN
+    m.ESPN="https://site.web.api.espn.com/apis/site/v2/sports/soccer/all"
+    cache=m.CACHE/"matchup-history"
+    tasks=[(sid,year) for year in range(today.year,today.year-4,-1) for sid in sorted(mapping)]
+    def schedule(task):
+        sid,year=task;path=cache/("team-"+sid+"-"+str(year)+".json")
+        try:
+            if year<today.year-1 or time.time()-path.stat().st_mtime<12*3600:
+                events=json.loads(path.read_text())
+                if isinstance(events,list):return events,False,None
+        except (OSError,ValueError):pass
+        try:
+            data=m.get("teams/"+sid+"/schedule",{"season":year})
+            requested=data.get("requestedSeason")
+            if isinstance(requested,dict):requested=requested.get("year")
+            if requested is not None and str(requested)!=str(year):raise ValueError("Unexpected schedule season")
+            events=data.get("events")
+            if not isinstance(events,list):raise ValueError("Missing schedule")
+            # Do not permanently cache an empty or wrong-season response.
+            events=[e for e in events if isinstance(e,dict) and str(e.get("date",""))[:4] in (str(year),str(year+1))]
+            if events:m.write(path,events)
+            return events,True,None
+        except Exception as exc:return [],True,type(exc).__name__
+    results=[];errors=[];attempted=0;deadline=time.monotonic()+120
+    try:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for i in range(0,len(tasks),6):
+                if time.monotonic()>=deadline:break
+                batch=list(pool.map(schedule,tasks[i:i+6]))
+                for events,called,error in batch:
+                    results.extend(events);attempted+=int(called)
+                    if error:errors.append(error)
+        source_teams={};source_games={}
+        for event in results:
+            try:
+                # Team schedule endpoints can represent score as a nested object.
+                e=deepcopy(event)
+                for comp in e.get("competitions",[]):
+                    for side in comp.get("competitors",[]):
+                        if isinstance(side.get("score"),dict):side["score"]=side["score"].get("value",side["score"].get("displayValue"))
+                g=m.parse_game(e,source_teams)
+                if g and g.get("state")=="post" and g.get("scores",{}).get("Full Game") is not None:
+                    source_games[g["game_id"]]=g
+            except (KeyError,TypeError,ValueError,AttributeError):continue
+        crosswalk=source_team_matches(teams,source_teams)
+        # Do not accept a conflicting name join in place of an already verified ID.
+        for sid,tid in mapping.items():
+            if sid in source_teams:crosswalk[sid]=tid
+        known={(g["game_date"],g["away_team_id"],g["home_team_id"]):g for g in history if g.get("scores",{}).get("Full Game") is not None}
+        extra={};summary_games={}
+        pairs={frozenset((g["away_team_id"],g["home_team_id"])) for g in active}
+        for sid,g in source_games.items():
+            a,h=(crosswalk.get(g[k],"espn-"+g[k]) for k in ("away_team_id","home_team_id"))
+            if a==h or not ids.intersection((a,h)):continue
+            if not any(g["game_date"]<x["game_date"] and {a,h}.intersection((x["away_team_id"],x["home_team_id"])) for x in active):continue
+            key=(g["game_date"],a,h)
+            old_game=known.get(key)
+            if old_game and old_game["scores"]["Full Game"]!=g["scores"]["Full Game"]:continue
+            mapped={**g,"game_id":"espn-history-"+sid,"away_team_id":a,"home_team_id":h,
+                    "away_team":teams.get(a,source_teams[g["away_team_id"]])["name"],
+                    "home_team":teams.get(h,source_teams[g["home_team_id"]])["name"]}
+            if not old_game:extra[key]=mapped
+            if frozenset((a,h)) in pairs and g.get("status") in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT"):
+                summary_games[sid]=(g,old_game or mapped,a,h)
+        # Only fetch actual head-to-head box scores, not every club's schedule.
+        # Use a separate display cache and never feed these rows to picks.
+        wanted=sorted(summary_games.values(),key=lambda v:v[0]["game_date"],reverse=True)[:40]
+        def summary(item):
+            g,target,a,h=item;path=cache/("summary-"+g["game_id"]+".json")
+            try:
+                raw=json.loads(path.read_text())
+                if not isinstance(raw,list):raise ValueError("Invalid cache")
+            except (OSError,ValueError):
+                try:
+                    raw=m.summary_players(m.get("summary",{"event":g["game_id"]}),g,source_teams)
+                    if raw:m.write(path,raw)
+                except Exception:return []
+            by_id={g["away_team_id"]:a,g["home_team_id"]:h}
+            return [{**r,"game_id":target["game_id"],"game_date":target["game_date"],"team_id":by_id[r["team_id"]],"opponent_id":by_id[r["opponent_id"]]}
+                    for r in raw if r.get("game_id")==g["game_id"] and r.get("team_id") in by_id and r.get("opponent_id") in by_id and r.get("player_id")]
+        samples=[]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for i in range(0,len(wanted),6):
+                if time.monotonic()>=deadline:break
+                for batch in pool.map(summary,wanted[i:i+6]):samples.extend(batch)
+        return list(extra.values()),samples,{"schedule_requests":attempted,"supplemental_results":len(extra),"player_rows":len(samples),"errors":errors[:10],"status":"ok" if results else "unavailable"}
+    finally:m.ESPN=old
+
+
+def display_opponent_stats(g,details,rows):
+    """Merge verified appearances only; include past clubs versus this opponent."""
+    from providers.mls import player_props as pp
+    by_player=defaultdict(dict)
+    for r in rows:
+        if r["game_date"]>=g["game_date"]:continue
+        key=(r["player_id"],r.get("opponent_id"))
+        by_player[key].setdefault(r["game_id"],r)
+    for p in details:
+        samples=list(by_player[p["player_id"],p["opponent_id"]].values())
+        if samples:p["opponent_stats"]=pp.averages(samples)
+    return details
