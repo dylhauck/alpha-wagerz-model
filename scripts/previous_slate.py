@@ -27,7 +27,7 @@ SPORTS = {
 }
 FILES = (
     "slate.json", "all_games.json", "betting_projections.json", "game_projections.json",
-    "projections.json", "period_projections.json", "live_team_markets.json", "market.json",
+    "projections.json", "team_projections.json", "period_projections.json", "period_markets.json", "live_team_markets.json", "market.json",
     "market_lines.json", "player_props.json", "player_prop_markets.json",
     "player_projections.json", "first_basket.json", "first_basket_markets.json",
     "anytime_goals.json", "touchdown_projections.json", "hr_targets.json", "events.json",
@@ -138,6 +138,84 @@ def scoreboard(sport, day):
     data = get_json("https://site.api.espn.com/apis/site/v2/sports/"+league+"/scoreboard", params)
     return data.get("events", [])
 
+def period_scores(away, home, sport):
+    """Read explicit regulation period scores; never infer missing periods."""
+    count = 2 if sport in ("ncaa-basketball","mls") else 3 if sport=="nhl" else 4 if sport in ("nba","wnba","nfl","ncaa-football") else 0
+    if not count:
+        return {}
+    def extract(team):
+        lines=team.get("linescores",[])
+        result={}
+        for i,line in enumerate(lines):
+            n=number(line.get("value"))
+            p=line.get("period",i+1)
+            if isinstance(p,int) and n is not None and n>=0 and n.is_integer():
+                result[p]=int(n)
+        return result
+    a,h=extract(away),extract(home)
+    if not all(i in a and i in h for i in range(1,count+1)):
+        return {}
+    out={}
+    for i in range(1,count+1):
+        if count!=2:
+            out[("P" if count==3 else "Q")+str(i)]=[a[i],h[i]]
+    if count in (2,4):
+        mid=count//2
+        for key,indices in (("1H",range(1,mid+1)),("2H",range(mid+1,count+1))):
+            out[key]=[sum(a[i] for i in indices),sum(h[i] for i in indices)]
+    return out
+
+def period_key(value):
+    k=normalize(value)
+    aliases={"1sthalf":"1H","2ndhalf":"2H","firsthalf":"1H","secondhalf":"2H",
+             "1stperiod":"P1","2ndperiod":"P2","3rdperiod":"P3",
+             "1stquarter":"Q1","2ndquarter":"Q2","3rdquarter":"Q3","4thquarter":"Q4"}
+    return aliases.get(k,str(value).upper())
+
+def period_selections(raw, away, home, sport):
+    models={}
+    markets={}
+    for name in ("projection","team_projections.json","period_projections.json"):
+        payload=raw.get(name,{})
+        for row in ([payload] if name=="projection" else rows(payload)):
+            for p,m in (row.get("periods") or (row.get("projections",{}) if sport=="mls" else {})).items():
+                if isinstance(m,dict):models[period_key(p)]=m
+    for name in ("projection","live_team_markets.json","period_markets.json"):
+        payload=raw.get(name,{})
+        for row in ([payload] if name=="projection" else rows(payload)):
+            for p,m in (row.get("periods") or (row.get("markets",{}) if sport=="mls" else {})).items():
+                if isinstance(m,dict):markets[period_key(p)]=m
+    out=[]
+    for period,m in models.items():
+        if period not in ("Q1","Q2","Q3","Q4","P1","P2","P3","1H","2H"):continue
+        q=markets.get(period,{})
+        for side,team in (("away",away),("home",home)):
+            prob=number(m.get(side+"_win_probability"))
+            if prob is not None and 0<=prob<=100:
+                out.append({"period":period,"category":"Period Moneylines","label":team+" ML",
+                            "probability":prob/100 if prob>1 else prob,"odds":q.get("moneyline",{}).get(side),"status":"pending"})
+        # Archive model-favored side of explicit spreads/totals. A point projection
+        # alone does not imply a calibrated probability.
+        a=number(m.get("away_score",m.get("away_points",m.get("away_goals"))))
+        h=number(m.get("home_score",m.get("home_points",m.get("home_goals"))))
+        if a is None or h is None:continue
+        spread=q.get("spread") or {}
+        for side,team,margin in (("away",away,a-h),("home",home,h-a)):
+            line=number(spread.get(side+"_line"))
+            if line is None and sport=="mls":
+                v=number(spread.get("line"))
+                if v is not None:line=v if side=="home" else -v
+            if line is not None and margin+line>0:
+                out.append({"period":period,"category":"Period Spreads","label":f"{team} {line:+g} spread",
+                            "probability":None,"odds":spread.get(side+"_odds",spread.get(side)),"status":"pending"})
+        total=q.get("total") or {}
+        line=number(total.get("line"))
+        if line is not None and a+h!=line:
+            side="over" if a+h>line else "under"
+            out.append({"period":period,"category":"Period Totals","label":f"{side.title()} {line:g}",
+                        "probability":None,"odds":total.get(side+"_odds",total.get(side)),"status":"pending"})
+    return out
+
 def match_final(game, events, sport):
     # Exact event ID first, otherwise require unique team pairing on the archived date.
     away, home = game["away"], game["home"]
@@ -171,7 +249,7 @@ def match_final(game, events, sport):
     if sport=="mls" and status.get("name") not in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT"):
         return None
     try:
-        return {"away_score":int(a["score"]),"home_score":int(h["score"]),"event_id":str(e["id"])}
+        return {"away_score":int(a["score"]),"home_score":int(h["score"]),"event_id":str(e["id"]),"periods":period_scores(a,h,sport)}
     except (ValueError, KeyError, TypeError):
         return None
 
@@ -216,9 +294,15 @@ def summary_facts(payload, sport):
                 pass
     return facts
 
-def grade_selection(label, game, sport):
+def grade_selection(label, game, sport, period=None):
     final=game.get("result",{})
     a,h=final.get("away_score"),final.get("home_score")
+    if period:
+        scores=final.get("periods",{}).get(period_key(period))
+        if not scores:return "pending"
+        # Two-way period moneyline settlement varies by book on ties.
+        if label.endswith(" ML") and scores[0]==scores[1] and sport!="mls":return "pending"
+        return grade_pick(label,game["away"],game["home"],*scores,sport)
     if sport!="ufc":
         team=grade_pick(label,game["away"],game["home"],a,h,sport)
         if team!="pending":
@@ -303,23 +387,23 @@ def capture(root, sport, now):
                         baskets.append({"label":str(name)+" · First Basket","category":"First Basket","probability":prob/100 if prob>1 else prob,"status":"pending"})
             bucket[ident]={"id":ident,"away":away,"home":home,"start":start.isoformat(),
                            "captured_at":now.isoformat(),"projection":row,"feeds":raw,
-                           "selections":prediction_rows(row,sport)+baskets}
+                           "selections":prediction_rows(row,sport)+baskets+period_selections(raw,away,home,sport)}
     # Grade only archived days before today; never substitute current projections.
     today = now.astimezone(CT).date().isoformat()
     past = sorted((d for d in days if d<today),reverse=True)
     # Bound daily network work; retain the latest seven archived slate dates.
     for day in past[:3]:
         games=days[day]
-        if all(g.get("result",{}).get("facts") is not None for g in games.values()):
+        if all(g.get("result",{}).get("facts") is not None and "periods" in g.get("result",{}) for g in games.values()):
             continue
         try:
             events=scoreboard(sport,day)
         except (requests.RequestException,ValueError):
             continue
         for g in games.values():
-            if g.get("result",{}).get("facts") is not None:
+            if g.get("result",{}).get("facts") is not None and "periods" in g.get("result",{}):
                 continue
-            final=g.get("result") or match_final(g,events,sport)
+            final=match_final(g,events,sport) or g.get("result")
             if not final:
                 continue
             try:
@@ -329,7 +413,7 @@ def capture(root, sport, now):
                 pass
             g["result"]=final
             for p in g["selections"]:
-                p["status"]=grade_selection(p["label"],g,sport)
+                p["status"]=grade_selection(p["label"],g,sport,p.get("period"))
     completed = next((day for day in past if any(g.get("result") for g in days[day].values())),None)
     previous=completed or (past[0] if past else None)
     keep=set(sorted(days,reverse=True)[:14])
@@ -345,7 +429,7 @@ def capture(root, sport, now):
                     for leg in ticket.get("legs",[]):
                         matches=[g for ident,g in days.get(day,{}).items()
                                  if leg["id"].startswith(ident+":") and leg["game"]==g["away"]+" @ "+g["home"]]
-                        status=grade_selection(leg["pick"],matches[0],sport) if len(matches)==1 else "pending"
+                        status=grade_selection(leg["pick"],matches[0],sport,leg.get("period")) if len(matches)==1 else "pending"
                         leg["status"]=status
                         statuses.append(status)
                     ticket["status"]=("loss" if "loss" in statuses else "pending" if not statuses or "pending" in statuses
