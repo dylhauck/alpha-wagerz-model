@@ -21,5 +21,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install requests python-dotenv
+      - run: pip install requests python-dotenv numpy scipy
       - run: python -m unittest -v providers.mls.test_update providers.mls.test_player_props providers.test_international_soccer providers.test_soccer_stats
