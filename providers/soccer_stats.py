@@ -181,3 +181,95 @@ def enrich(code,history,active,teams,cache,today):
     return rows,rosters,reports,{"matches_with_players":len(loaded),"historical_matches":len(history),"matched_fixtures":len(matched),
                                  "status":"ok" if loaded else "no_verified_player_data","source":"API-Football",
                                  "requests":c.calls,"errors":c.errors[:10],"roster_teams":len(rosters)}
+
+
+def enrich_espn(m,code,history,active,teams,today,availability):
+    """Use ESPN's public web scoreboard when available, independently of odds.
+
+    Request a bounded number of completed days, retain the same provider IDs
+    for historical stats and current rosters, and reject ambiguous matches.
+    A failed/denied provider request is not retried through other hosts.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import date
+    ids={g[k] for g in active for k in ("away_team_id","home_team_id")}
+    empty=lambda status:([],{},dict.fromkeys(ids),{"matches_with_players":0,"historical_matches":len(history),"status":status})
+    if os.getenv("SOCCER_ESPN_ENRICHMENT","true").lower()!="true":return empty("espn_enrichment_disabled")
+    if not history:return empty("no_verified_regulation_history")
+    # Official public web scoreboard host; retain the Odds-API.io schedule.
+    m.ESPN="https://site.web.api.espn.com/apis/site/v2/sports/soccer/"+code
+    directory=m.CACHE/"espn-enrichment"
+    source_teams={};source_games={}
+    days=sorted({g["game_date"] for g in history if g.get("scores",{}).get("Full Game")},reverse=True)
+    priority={g["game_date"] for g in history if {g["away_team_id"],g["home_team_id"]}&ids}
+    def order(day):return (day in priority,day)
+    cached={};missing=[]
+    for day in days:
+        path=directory/(day+".json")
+        try:
+            data=json.loads(path.read_text())
+            if not isinstance(data,list):raise ValueError("Invalid cache")
+            cached[day]=data
+        except (OSError,ValueError):missing.append(day)
+    def fetch(day):
+        result=m.get("scoreboard",{"dates":day.replace("-",""),"limit":100})
+        events=result.get("events")
+        if not isinstance(events,list) or len(events)>=100:raise ValueError("Missing or truncated scoreboard")
+        m.write(directory/(day+".json"),events)
+        return events
+    # Probe before the batch; avoid the historical endpoint storm when access
+    # is denied or the provider is unavailable.
+    missing.sort(key=order,reverse=True)
+    errors=[];attempted=0
+    if missing:
+        day=missing.pop(0);attempted+=1
+        try:cached[day]=fetch(day)
+        except Exception as exc:errors.append(type(exc).__name__);missing=[]
+    limit=max(0,min(30,int(os.getenv("SOCCER_ESPN_DAYS_PER_LEAGUE","12"))))
+    def one(day):
+        try:return day,fetch(day),None
+        except Exception as exc:return day,None,type(exc).__name__
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for day,events,error in pool.map(one,missing[:max(0,limit-attempted)]):
+            attempted+=1
+            if error:errors.append(error)
+            elif events is not None:cached[day]=events
+    for events in cached.values():
+        for e in events:
+            try:g=m.parse_game(e,source_teams)
+            except (ValueError,KeyError,TypeError):continue
+            if g and "Full Game" in g.get("scores",{}) and g.get("status") in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT"):
+                source_games[g["game_id"]]=g
+    if not source_games:
+        return empty("espn_unavailable" if errors else "no_verified_espn_matches")
+    crosswalk=source_team_matches(teams,source_teams)
+    fixtures=[{"fixture":{"id":g["game_id"],"date":g["game_datetime_utc"],"status":{"short":"FT"}},
+               "teams":{"away":{"id":g["away_team_id"]},"home":{"id":g["home_team_id"]}},
+               "score":{"fulltime":{"away":g["scores"]["Full Game"][0],"home":g["scores"]["Full Game"][1]}}}
+              for g in source_games.values()]
+    matches=fixture_matches(history,fixtures,crosswalk)
+    inverse={f["fixture"]["id"]:gid for gid,f in matches.items()}
+    official={g["game_id"]:g for g in history}
+    matched_history=[source_games[gid] for gid in inverse]
+    source_rows,cov=m.player_history(matched_history,source_teams)
+    rows=[]
+    for r in source_rows:
+        gid=inverse.get(r.get("game_id"))
+        tid=crosswalk.get(r.get("team_id"));opp=crosswalk.get(r.get("opponent_id"))
+        if not gid or not tid or not opp:continue
+        g=official[gid]
+        if {tid,opp}!={g["away_team_id"],g["home_team_id"]}:continue
+        rows.append({**r,"game_id":gid,"game_date":g["game_date"],"team_id":tid,"opponent_id":opp,"team":teams[tid]["abbr"]})
+    source_ids=[sid for sid,tid in crosswalk.items() if tid in ids]
+    # If the live source is down, don't flood it with roster/injury requests.
+    rosters={};reports=dict.fromkeys(ids)
+    if not errors:
+        rosters={crosswalk[sid]:p for sid,p in m.roster(source_teams,source_ids).items() if sid in crosswalk}
+        reports.update({crosswalk[sid]:r for sid,r in availability(m,source_teams,source_ids,today).items() if sid in crosswalk})
+    for sid,tid in crosswalk.items():
+        source=source_teams[sid]
+        if source.get("logo") and not teams[tid].get("logo"):teams[tid]["logo"]=source["logo"]
+    return rows,rosters,reports,{"matches_with_players":len({r["game_id"] for r in rows}),
+        "historical_matches":len(history),"status":"ok" if rows else "no_verified_espn_player_data",
+        "source":"ESPN public web scoreboard","matched_fixtures":len(matches),"requests_attempted":attempted,
+        "errors":errors[:10],"roster_teams":len(rosters),"summaries":cov}

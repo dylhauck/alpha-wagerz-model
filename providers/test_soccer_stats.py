@@ -25,3 +25,33 @@ class SoccerStatsTests(unittest.TestCase):
     def test_ambiguous_team(self):
         teams={"a":{"name":"Arsenal FC"},"b":{"name":"Arsenal"}}
         self.assertEqual(source_team_matches(teams,{"1":{"name":"Arsenal"}}),{})
+
+    def test_espn_enrichment_id_mapping_and_denial(self):
+        from types import SimpleNamespace
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from datetime import date
+        from providers.soccer_stats import enrich_espn
+        from providers.mls import update
+        game={"game_id":"odds-1","game_date":"2026-12-01","game_datetime_utc":"2026-12-01T20:00:00Z",
+              "away_team_id":"a","home_team_id":"h","scores":{"Full Game":[1,2]}}
+        upcoming={**game,"game_id":"odds-2","game_date":"2026-12-10","scores":{}}
+        teams={"a":{"name":"Arsenal FC","abbr":"ARS"},"h":{"name":"Real Madrid","abbr":"RMA"}}
+        row={"game_id":"espn-1","game_date":"2026-12-01","team_id":"1","opponent_id":"2","player_id":"7","player":"Example Player","goals":1}
+        def parse(e,source):
+            source.update({"1":{"name":"Arsenal","abbr":"ARS"},"2":{"name":"Real Madrid","abbr":"RMA"}})
+            return {**game,"game_id":"espn-1","away_team_id":"1","home_team_id":"2","status":"STATUS_FULL_TIME"}
+        with TemporaryDirectory() as tmp:
+            m=SimpleNamespace(CACHE=Path(tmp),get=lambda *a,**k:{"events":[{}]},write=update.write,parse_game=parse,
+                player_history=lambda *a:([row],{}),roster=lambda *a:{"1":{"7"}})
+            rows,rosters,reports,coverage=enrich_espn(m,"eng.1",[game],[upcoming],teams,date(2026,12,9),lambda *a:{"1":None})
+            self.assertEqual(rows[0]["game_id"],"odds-1")
+            self.assertEqual(rows[0]["team_id"],"a")
+            self.assertEqual(rosters,{"a":{"7"}})
+            self.assertEqual(coverage["matches_with_players"],1)
+        with TemporaryDirectory() as tmp:
+            def denied(*a,**k):raise RuntimeError("denied")
+            m=SimpleNamespace(CACHE=Path(tmp),get=denied)
+            rows,rosters,reports,coverage=enrich_espn(m,"eng.1",[game],[upcoming],teams,date(2026,12,9),lambda *a:{})
+            self.assertEqual(rows,[])
+            self.assertEqual(coverage["status"],"espn_unavailable")

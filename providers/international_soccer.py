@@ -363,8 +363,11 @@ def run_league(label,today,now):
     ids=sorted({g[k] for g in active for k in ("away_team_id","home_team_id")})
     forecast,validation=m.train(history)
     if fallback:
-        from providers.soccer_stats import enrich
-        rows,rosters,reports,coverage=enrich(code,history,active,teams,m.CACHE,today)
+        from providers.soccer_stats import enrich,enrich_espn
+        if os.getenv("SOCCER_STATS_API_KEY","").strip():
+            rows,rosters,reports,coverage=enrich(code,history,active,teams,m.CACHE,today)
+        else:
+            rows,rosters,reports,coverage=enrich_espn(m,code,history,active,teams,today,availability)
     else:
         rows,coverage=m.player_history(history,teams)
         rosters=m.roster(teams,ids);reports=availability(m,teams,ids,today)

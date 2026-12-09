@@ -23,3 +23,15 @@ jobs:
           python-version: '3.11'
       - run: pip install requests python-dotenv numpy scipy
       - run: python -m unittest -v providers.mls.test_update providers.mls.test_player_props providers.test_international_soccer providers.test_soccer_stats
+      - name: Check international ESPN public scoreboard coverage
+        run: |
+          python - <<'PY'
+          import requests
+          url='https://site.web.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard'
+          try:
+              r=requests.get(url,params={'dates':'20261205','limit':100},timeout=15)
+              events=r.json().get('events') if r.ok else None
+              print('International ESPN public web endpoint:',r.status_code,'events:',len(events) if isinstance(events,list) else 'unavailable')
+          except (requests.RequestException,ValueError) as e:
+              print('International ESPN public web endpoint unavailable:',type(e).__name__)
+          PY
