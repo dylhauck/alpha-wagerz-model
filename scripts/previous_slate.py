@@ -1,0 +1,268 @@
+"""Archive original pregame feed rows and grade verified team outcomes.
+No historical predictions are reconstructed from final results.
+Run per sport, before publishing its website data.
+"""
+import argparse
+import json
+import math
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+
+CT = ZoneInfo("America/Chicago")
+SPORTS = {
+    "nba": ("basketball/nba", "betting_projections.json"),
+    "wnba": ("basketball/wnba", "betting_projections.json"),
+    "nfl": ("football/nfl", "game_projections.json"),
+    "nhl": ("hockey/nhl", "projections.json"),
+    "mlb": ("baseball/mlb", "game_projections.json"),
+    "ncaa-basketball": ("basketball/mens-college-basketball", "betting_projections.json"),
+    "ncaa-football": ("football/college-football", "betting_projections.json"),
+    "ncaa-baseball": ("baseball/college-baseball", "betting_projections.json"),
+    "mls": ("soccer/usa.1", "slate.json"),
+    "ufc": ("mma/ufc", "events.json"),
+}
+FILES = (
+    "slate.json", "all_games.json", "betting_projections.json", "game_projections.json",
+    "projections.json", "period_projections.json", "live_team_markets.json", "market.json",
+    "market_lines.json", "player_props.json", "player_prop_markets.json",
+    "player_projections.json", "first_basket.json", "first_basket_markets.json",
+    "anytime_goals.json", "touchdown_projections.json", "hr_targets.json", "events.json",
+)
+
+def read(path):
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+def write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
+
+def rows(payload, key="games"):
+    if isinstance(payload, list):
+        return payload
+    return payload.get(key, []) if isinstance(payload, dict) and isinstance(payload.get(key), list) else []
+
+def gid(row):
+    return str(row.get("game_id") or row.get("id") or "")
+
+def normalize(value):
+    return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
+
+def stamp(value):
+    try:
+        t = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return t.astimezone(timezone.utc) if t.tzinfo is not None else None
+    except (ValueError, TypeError):
+        return None
+
+def start_time(row):
+    for key in ("game_datetime_utc", "start_time_utc", "commence_time", "session_start_time", "startTimeUTC", "gameDate"):
+        t = stamp(row.get(key))
+        if t is not None:
+            return t
+    # NFL slate times are Eastern local clock values (including 20:15).
+    return None
+
+def matchup(row):
+    return str(row.get("away_team") or row.get("away") or row.get("fighter_a") or ""), str(row.get("home_team") or row.get("home") or row.get("fighter_b") or "")
+
+def number(value):
+    return float(value) if isinstance(value, (float, int)) and not isinstance(value, bool) and math.isfinite(value) else None
+
+def compare(value):
+    return "push" if abs(value) < 1e-8 else "win" if value > 0 else "loss"
+
+def grade_pick(label, away, home, a, h, sport):
+    if a is None or h is None:
+        return "pending"
+    if label == "Draw ML":
+        return ("win" if a == h else "loss") if sport == "mls" else "pending"
+    for team, own, opp in ((away, a, h), (home, h, a)):
+        if label == team + " ML":
+            if a == h and sport == "mls":
+                return "loss"
+            return compare(own-opp)
+        m = re.fullmatch(re.escape(team) + r" ([+-]?\d+(?:\.\d+)?)(?: spread| puck line)?", label)
+        if m:
+            line = float(m[1])
+            if sport == "mls" and line % 1 != .5:
+                return "pending"
+            return compare(own-opp+line)
+    m = re.fullmatch(r"(Over|Under) (\d+(?:\.\d+)?)", label)
+    if m:
+        line = float(m[2])
+        if sport == "mls" and line % 1 != .5:
+            return "pending"
+        return compare((a+h-line)*(1 if m[1]=="Over" else -1))
+    return "pending"
+
+def prediction_rows(row, sport):
+    result = []
+    if sport == "mls":
+        for p in row.get("picks", []):
+            if p.get("label") and number(p.get("probability")) is not None:
+                result.append({"label":p["label"],"category":p.get("category",""),"odds":p.get("odds"),"probability":p["probability"]})
+        return result
+    away, home = matchup(row)
+    m = row.get("model")
+    m = m if isinstance(m, dict) else {}
+    probs = row.get("probabilities") or row.get("win_probability") or m
+    if not isinstance(probs, dict):
+        probs = {}
+    pa = number(probs.get("away_win_probability", probs.get("away", row.get("away_win_probability"))))
+    ph = number(probs.get("home_win_probability", probs.get("home", row.get("home_win_probability"))))
+    if sport == "ufc":
+        pa, ph = number(row.get("win_probability_a")), number(row.get("win_probability_b"))
+    if away and home and pa is not None and ph is not None and pa != ph:
+        p = max(pa, ph)
+        result.append({"label": (away if pa > ph else home)+" ML","category":"Projected winner","probability":p/100 if p>1 else p})
+    return result
+
+def get_json(url, params=None):
+    r = requests.get(url, params=params, timeout=8)
+    r.raise_for_status()
+    return r.json()
+
+def scoreboard(sport, day):
+    league = SPORTS[sport][0]
+    params = {"dates":day.replace("-",""), "limit":1000}
+    if sport.startswith("ncaa-"):
+        params["groups"] = 50 if sport=="ncaa-basketball" else 80 if sport=="ncaa-football" else 1
+    data = get_json("https://site.api.espn.com/apis/site/v2/sports/"+league+"/scoreboard", params)
+    return data.get("events", [])
+
+def match_final(game, events, sport):
+    # Exact event ID first, otherwise require unique team pairing on the archived date.
+    away, home = game["away"], game["home"]
+    archived_id = game["id"].removeprefix("espn:")
+    found = []
+    for e in events:
+        for c in e.get("competitions", []):
+            comp = c.get("competitors", [])
+            a = next((t for t in comp if t.get("homeAway")=="away"), None)
+            h = next((t for t in comp if t.get("homeAway")=="home"), None)
+            if not a or not h:
+                continue
+            aid, hid = a.get("team",{}), h.get("team",{})
+            def aliases(team):
+                return {normalize(team.get(k)) for k in ("abbreviation","displayName","shortDisplayName","name") if team.get(k)}
+            exact = str(e.get("id"))==archived_id or str(c.get("id"))==archived_id
+            paired = normalize(away) in aliases(aid) and normalize(home) in aliases(hid)
+            # Even exact identifiers must agree with the archived team labels.
+            if not paired:
+                continue
+            found.append((exact,e,c,a,h))
+    exact = [x for x in found if x[0]]
+    found = exact or found
+    if len(found)!=1:
+        return None
+    _,e,c,a,h = found[0]
+    status = c.get("status",e.get("status",{})).get("type",{})
+    if not status.get("completed") or status.get("state")!="post":
+        return None
+    # Soccer full-time bets exclude extra time and shootouts. Do not infer settlement.
+    if sport=="mls" and status.get("name") not in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT"):
+        return None
+    try:
+        return {"away_score":int(a["score"]),"home_score":int(h["score"]),"event_id":str(e["id"])}
+    except (ValueError, KeyError, TypeError):
+        return None
+
+def capture(root, sport, now):
+    folder = root / ("ncaa/"+sport.split("-",1)[1] if sport.startswith("ncaa-") else "" if sport=="mlb" else sport)
+    archive = root / "previous" / sport
+    state = read(archive/"archive.json")
+    if not isinstance(state,dict):
+        raise ValueError("Invalid archive")
+    days = state.get("days", {})
+    for base in (folder, folder/("tomorrow" if sport=="mlb" else "next")):
+        feeds = {name:read(base/name) for name in FILES if (base/name).is_file()}
+        source = feeds.get(SPORTS[sport][1],{})
+        slate = rows(feeds.get("slate.json", feeds.get("all_games.json",{})))
+        proj = rows(source)
+        if sport=="ufc":
+            proj = [fight for event in rows(source,"events") for fight in event.get("fights",[])]
+        for row in proj:
+            ident = gid(row)
+            if not ident:
+                continue
+            schedule = next((g for g in slate if gid(g)==ident),{})
+            merged = {**schedule,**row}
+            start = start_time(merged)
+            if start is None:
+                market = next((g for g in rows(feeds.get("market.json",{})) if gid(g)==ident),{})
+                start = start_time(market)
+            if start is None or start <= now:
+                continue
+            away, home = matchup(merged)
+            if not away or not home:
+                continue
+            day = start.astimezone(CT).date().isoformat()
+            # Immutable first verified pre-start snapshot for each match.
+            bucket = days.setdefault(day,{})
+            if ident in bucket:
+                continue
+            raw = {}
+            for name,payload in feeds.items():
+                matched = [r for r in rows(payload) if gid(r)==ident]
+                if isinstance(payload,dict):
+                    for field in ("props","players","best_bets"):
+                        extra = [r for r in rows(payload,field) if str(r.get("game_id",""))==ident]
+                        if extra:
+                            raw.setdefault(name,{})[field]=extra
+                if matched:
+                    raw.setdefault(name,{})["games"]=matched
+            raw["projection"] = row
+            baskets = []
+            for g in raw.get("first_basket.json",{}).get("games",[]):
+                for p in g.get("players",[]):
+                    name = p.get("player_name") or p.get("player")
+                    prob = number(p.get("probability"))
+                    if name and prob is not None:
+                        baskets.append({"label":str(name)+" · First Basket","category":"First Basket","probability":prob/100 if prob>1 else prob,"status":"pending"})
+            bucket[ident]={"id":ident,"away":away,"home":home,"start":start.isoformat(),
+                           "captured_at":now.isoformat(),"projection":row,"feeds":raw,
+                           "selections":prediction_rows(row,sport)+baskets}
+    # Grade only archived days before today; never substitute current projections.
+    today = now.astimezone(CT).date().isoformat()
+    past = sorted((d for d in days if d<today),reverse=True)
+    # Bound daily network work; retain the latest seven archived slate dates.
+    for day in past[:3]:
+        games=days[day]
+        if all(g.get("result") for g in games.values()):
+            continue
+        try:
+            events=scoreboard(sport,day)
+        except (requests.RequestException,ValueError):
+            continue
+        for g in games.values():
+            if g.get("result"):
+                continue
+            final=match_final(g,events,sport)
+            if not final:
+                continue
+            g["result"]=final
+            for p in g["selections"]:
+                if p.get("category") in ("Projected winner","Moneylines","Spreads","Over / Unders") and sport!="ufc":
+                    p["status"]=grade_pick(p["label"],g["away"],g["home"],final["away_score"],final["home_score"],sport)
+    completed = next((day for day in past if any(g.get("result") for g in days[day].values())),None)
+    previous=completed or (past[0] if past else None)
+    keep=set(sorted(days,reverse=True)[:14])
+    if previous:
+        keep.add(previous)
+    write(archive/"archive.json",{"sport":sport,"days":{d:days[d] for d in sorted(keep)},"previous_date":previous})
+    print("Previous slate:",sport,previous,"archived days",len(keep))
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("sport",choices=SPORTS)
+    parser.add_argument("web_data",type=Path)
+    args=parser.parse_args()
+    capture(args.web_data,args.sport,datetime.now(timezone.utc))
