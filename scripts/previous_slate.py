@@ -189,17 +189,20 @@ def period_selections(raw, away, home, sport):
     for period,m in models.items():
         if period not in ("Q1","Q2","Q3","Q4","P1","P2","P3","1H","2H"):continue
         q=markets.get(period,{})
+        moneyline=q.get("moneyline")
+        if not isinstance(moneyline,dict):moneyline={}
         for side,team in (("away",away),("home",home)):
             prob=number(m.get(side+"_win_probability"))
             if prob is not None and 0<=prob<=100:
                 out.append({"period":period,"category":"Period Moneylines","label":team+" ML",
-                            "probability":prob/100 if prob>1 else prob,"odds":q.get("moneyline",{}).get(side),"status":"pending"})
+                            "probability":prob/100 if prob>1 else prob,"odds":moneyline.get(side),"status":"pending"})
         # Archive model-favored side of explicit spreads/totals. A point projection
         # alone does not imply a calibrated probability.
         a=number(m.get("away_score",m.get("away_points",m.get("away_goals"))))
         h=number(m.get("home_score",m.get("home_points",m.get("home_goals"))))
         if a is None or h is None:continue
         spread=q.get("spread") or {}
+        if not isinstance(spread,dict):spread={}
         for side,team,margin in (("away",away,a-h),("home",home,h-a)):
             line=number(spread.get(side+"_line"))
             if line is None and sport=="mls":
@@ -209,6 +212,7 @@ def period_selections(raw, away, home, sport):
                 out.append({"period":period,"category":"Period Spreads","label":f"{team} {line:+g} spread",
                             "probability":None,"odds":spread.get(side+"_odds",spread.get(side)),"status":"pending"})
         total=q.get("total") or {}
+        if not isinstance(total,dict):total={}
         line=number(total.get("line"))
         if line is not None and a+h!=line:
             side="over" if a+h>line else "under"
