@@ -51,6 +51,75 @@ def final(e,g,now):
 def save(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix(".tmp");tmp.write_text(json.dumps(data,ensure_ascii=False,allow_nan=False),encoding="utf-8");tmp.replace(path)
+def grade(leg, result):
+    if not result:return "pending"
+    a,h=result["away_runs"],result["home_runs"]
+    side,kind,line=leg["side"],leg["kind"],leg["line"]
+    margin=(h-a if side=="home" else a-h)
+    value=margin if kind=="moneyline" else margin+line if kind=="spread" else (a+h-line)*(1 if side=="over" else -1)
+    return "win" if value>0 else "loss" if value<0 else "push"
+
+def candidates(g):
+    m=g.get("model") or {};market=g.get("market") or {};out=[]
+    if not m:return out
+    def cdf(v,sd):return .5*(1+math.erf(v/(sd*math.sqrt(2)))) if sd and sd>0 else None
+    def add(kind,side,line,price,p):
+        if not isinstance(price,int) or isinstance(price,bool) or abs(price)<100 or not isinstance(p,(int,float)) or not 0<p<1:return
+        implied=100/(100+price) if price>0 else -price/(100-price)
+        if p<=implied:return
+        name=g.get(side+"_name",side.title())
+        pick=name+" ML" if kind=="moneyline" else f"{name} {line:+g}" if kind=="spread" else f"{side.title()} {line:g}"
+        out.append({"id":g["game_id"]+":"+kind+":"+side,"game_id":g["game_id"],"league":g["league"],"game":g["away_name"]+" @ "+g["home_name"],"kind":kind,"side":side,"line":line,"pick":pick,"odds":price,"probability":p})
+    ml=market.get("moneyline") or {};sp=market.get("spread") or {};tot=market.get("total") or {}
+    for side in ("away","home"):
+        p=m.get(side+"_win_probability")
+        if isinstance(p,(int,float)):add("moneyline",side,0,ml.get(side),p/100)
+        line=sp.get(side+"_line")
+        # Half-run lines avoid uncertain push probabilities in the baseline.
+        if isinstance(line,(float,int)) and abs(line)%1==.5:
+            add("spread",side,line,sp.get(side+"_odds"),cdf(m[side+"_margin"]+line,m.get("margin_sd")))
+    line=tot.get("line")
+    if isinstance(line,(float,int)) and line%1==.5:
+        p=cdf(m["projected_total"]-line,m.get("total_sd"))
+        if p is not None:
+            add("total","over",line,tot.get("over_odds"),p)
+            add("total","under",line,tot.get("under_odds"),1-p)
+    return out
+
+def tickets(games):
+    legs=sorted([l for g in games for l in candidates(g)],key=lambda l:(-l["probability"],l["id"]))
+    def decimal(p):return 1+p/100 if p>0 else 1+100/abs(p)
+    def ticket(ls):
+        d=math.prod(decimal(l["odds"]) for l in ls)
+        return {"legs":ls,"odds":round(100*(d-1)) if d>=2 else round(-100/(d-1)),"probability":math.prod(l["probability"] for l in ls)}
+    out={}
+    for kind in ("moneyline","spread","total","combos"):
+        pool=[l for l in legs if kind=="combos" or l["kind"]==kind]
+        out["straight:"+kind]=[ticket([l]) for l in pool if l["odds"]>=-150][:6]
+        for typ,threshold in (("parlay",500),("lotto",10000)):
+            selected=[];seen=set()
+            for start in range(min(len(pool),60)):
+                batch=[];ids=set()
+                for l in pool[start:]+pool[:start]:
+                    if l["game_id"] in ids:continue
+                    batch.append(l);ids.add(l["game_id"])
+                    if len(batch)>=3:
+                        t=ticket(batch[:]);key=tuple(sorted(x["id"] for x in batch))
+                        if t["odds"]>=threshold and key not in seen and (kind!="combos" or len({x["kind"] for x in batch})>1):
+                            selected.append(t);seen.add(key);break
+                    if len(batch)>=20:break
+                if len(selected)>=6:break
+            out[typ+":"+kind]=selected
+    return out
+
+def settle_tickets(groups, results):
+    for group in groups.values():
+        for t in group:
+            for l in t["legs"]:l["grade"]=grade(l,results.get(l["game_id"]))
+            states=[l["grade"] for l in t["legs"]]
+            t["grade"]="loss" if "loss" in states else "pending" if "pending" in states else "push" if all(s=="push" for s in states) else "win"
+    return groups
+
 def run():
     now=datetime.now(CT);today=now.date();books=configured_books()
     catalog=rows(get("leagues",sport="baseball"))
@@ -83,7 +152,15 @@ def run():
         item=snapshots.get(g["game_id"],{})
         market={}
         if isinstance(item,dict) and str(item.get("id",item.get("eventId","")))==g["game_id"] and item.get("status") in (None,"pending"):
-            market,_,_,_=shared.college_market_snapshot("international-baseball",item,books)
+            # Accept only exact full-game labels; exclude inning and alternate markets.
+            for book,ms in api.bookmaker_items(item,books):
+                allowed=[]
+                for x in ms:
+                    n=norm(api.market_name(x))
+                    if n in {"ml","moneyline","runline","spread","handicap","total","totals","gametotal","overunder"}:
+                        allowed.append({**x,"name":"Spread" if n=="runline" else "Total" if n in {"totals","gametotal","overunder"} else api.market_name(x)})
+                full,_=api.parse_team(book,allowed)
+                market=api.merge_market(market,full)
         g["model"]=forecasts[g["league"]](g["away_team_id"],g["home_team_id"],"Full Game",g["league"]=="World Baseball Classic")
         g["market"]=market
     archive_path=DEST/"archive.json"
@@ -102,6 +179,22 @@ def run():
     future=next((g["game_date"] for g in games if g["game_date"]>today.isoformat()),None)
     previous=max((g["game_date"] for g in archive.values() if g.get("result")),default=None)
     data={"generated_at":now.isoformat(),"current_season":today.year,"last_season":today.year-1,"leagues":leagues,"validation":validation,"teams":list(teams.values()),"current":[g for g in games if g["game_date"]==today.isoformat()],"next":[g for g in games if g["game_date"]==future],"previous":[g for g in archive.values() if g.get("result") and g["game_date"]==previous]}
+    # Freeze the exact displayed ticket groups once per league/date selection.
+    ticket_path=DEST/"tickets.json"
+    stored=json.loads(ticket_path.read_text()) if ticket_path.exists() else {}
+    results={gid:{"away_runs":g["away_runs"],"home_runs":g["home_runs"]} for gid,g in history.items()}
+    data["picks"]={}
+    for slate in ("current","next","previous"):
+        data["picks"][slate]={}
+        for label in ("All","NPB","KBO","World Baseball Classic"):
+            subset=[g for g in data[slate] if label=="All" or g["league"]==label]
+            date=subset[0]["game_date"] if subset else None
+            key=str(date)+":"+label
+            if slate!="previous" and date:
+                stored.setdefault(key,tickets(subset))
+            groups=stored.get(key,{})
+            data["picks"][slate][label]=settle_tickets(groups,results) if slate=="previous" else groups
+    save(ticket_path,stored)
     for name,payload in [("history.json",{"games":finals}),("archive.json",{"games":list(archive.values())}),("feed.json",data)]:save(DEST/name,payload)
     print("International baseball:",len(finals),"verified finals;",len(games),"pending fixtures")
 if __name__=="__main__":run()
