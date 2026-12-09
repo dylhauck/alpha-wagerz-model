@@ -463,7 +463,7 @@ jobs:
         if: matrix.sport == 'international-soccer'
         working-directory: alpha-wagerz-model
         run: |
-          python -m unittest -v providers.test_international_soccer
+          python -m unittest -v providers.test_international_soccer providers.mls.test_player_props
           python -u -m providers.international_soccer
           python -m providers.validate_international_soccer
 
@@ -472,7 +472,7 @@ jobs:
         env:
           MLS_FULL_BACKFILL: 'false'
         run: |
-          python -m unittest providers.mls.test_update
+          python -m unittest providers.mls.test_update providers.mls.test_player_props
           python -u -m providers.mls.update
           mkdir -p website/public/data/mls
           cp -r data/processed/mls/. website/public/data/mls/

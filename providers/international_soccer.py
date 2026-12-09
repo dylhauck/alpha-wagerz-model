@@ -8,6 +8,7 @@ import json
 import os
 import sys
 from providers.mls import update as shared
+from providers.mls import player_props as pp
 from providers.mls.availability import parse_espn
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -182,6 +183,7 @@ def settle_pick(p,g,player_rows):
         except ValueError:return "pending"
         if side not in ("Over","Under"):return "pending"
         value=(a+h-line)*(1 if side=="Over" else -1)
+    elif category=="Player Props":return pp.settle_prop(p,g,player_rows)
     elif category=="Anytime Goal Scorer":
         if g.get("status") not in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT"):return "pending"
         name=label.removesuffix(" to score")
@@ -194,7 +196,7 @@ def settle_pick(p,g,player_rows):
 def ticket_groups(picks):
     """Single source of truth for published and archived tickets, distinct matches only."""
     import math
-    categories=("Moneylines","Spreads","Over / Unders","Combos","Anytime Goal Scorer")
+    categories=("Moneylines","Spreads","Over / Unders","Player Props","Combos","Anytime Goal Scorer")
     unique={}
     for p in picks:
         o,prob=p.get("odds"),p.get("probability")
@@ -329,10 +331,10 @@ def odds_direct_markets(m,games):
             for period,markets in m.parse_markets(book,items).items():
                 for kind,value in markets.items():
                     target=parts.setdefault(period,{})
-                    if kind=="scorers":target.setdefault(kind,[]).extend(value)
+                    if kind in ("scorers","player_props"):target.setdefault(kind,[]).extend(value)
                     else:target.setdefault(kind,value)
         result[gid]=parts
-    return result,{"status":"ok" if any(result.values()) else "no_verified_markets","matched":len(result),"requested":len(ids)}
+    return result,{"status":"ok" if any(result.values()) else "no_verified_markets","matched":len(result),"requested":len(ids),"books":books}
 
 def run_league(label,today,now):
     m=competition_module(label);code=COMPETITIONS[label][0]
@@ -358,15 +360,18 @@ def run_league(label,today,now):
     players={str(y):m.aggregate_players([r for r in rows if r["game_date"].startswith(str(y))]) for y in (today.year,today.year-1)}
     rosters={} if fallback else m.roster(teams,ids);reports={tid:None for tid in ids} if fallback else availability(m,teams,ids,today)
     markets,market_status=odds_direct_markets(m,active) if fallback else m.markets(active,teams)
+    regulation=pp.regulation_rows(history,rows)
+    profiles=pp.recent_profiles(regulation)
     projected=[]
     for g in active:
         models={p:v for p in m.PERIODS if (v:=forecast(g,p)) is not None}
         market=markets.get(g["game_id"],{})
         scorers=m.graph_scorers(g,players[str(today.year)],rosters,reports,{},market)
-        scorer_picks=m.matchup_scorer_picks(g,models.get("Full Game"),scorers,history,rows)
-        picks=[p for p in m.candidates(g,models.get("Full Game"),market.get("Full Game",{}),scorer_picks) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]
-        h2h=[x for x in reversed(history) if {x["away_team_id"],x["home_team_id"]}=={g["away_team_id"],g["home_team_id"]}][:10]
-        projected.append({**g,"league":label,"projections":models,"markets":market,"scorers":scorers,"history":h2h,"picks":picks})
+        scorer_picks=m.matchup_scorer_picks(g,models.get("Full Game"),scorers,history,regulation,require_odds=False)
+        game_profiles=pp.player_game_data(g,players[str(today.year)],rosters,reports,{},market,regulation,scorers,scorer_picks,m.norm)
+        picks=[p for p in m.candidates(g,models.get("Full Game"),market.get("Full Game",{}),scorer_picks) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]+pp.prop_candidates(g,game_profiles)
+        h2h=pp.head_to_head(g,history)
+        projected.append({**g,"league":label,"projections":models,"markets":market,"scorers":scorers,"history":h2h,"picks":picks,"player_details":game_profiles})
     archive_path=folder/"archive.json"
     archived=json.loads(archive_path.read_text()) if archive_path.exists() else {}
     for g in projected:archived.setdefault(g["game_id"],g)
@@ -381,7 +386,7 @@ def run_league(label,today,now):
     cutoff=(today-timedelta(days=120)).isoformat()
     archived={gid:g for gid,g in archived.items() if g["game_date"]>=cutoff}
     previous=max((g["game_date"] for g in archived.values() if g.get("scores",{}).get("Full Game")),default=None)
-    meta={"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"injuries":reports,"latest_availability":{},"coverage":{"schedule_source":"Odds-API.io" if fallback else "ESPN","players":coverage,"markets":market_status,"validation":validation},"model":"independent competition-specific Poisson regulation scoring baseline"}
+    meta={"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"player_profiles":profiles,"injuries":reports,"latest_availability":{},"coverage":{"schedule_source":"Odds-API.io" if fallback else "ESPN","players":coverage,"markets":market_status,"validation":validation},"model":"independent competition-specific Poisson regulation scoring baseline"}
     feeds={}
     for i,name in enumerate(("current","next")):
         d=dates[i] if i<len(dates) else None
