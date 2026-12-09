@@ -21,6 +21,10 @@ on:
     paths:
       - 'providers/mls/**'
       - '.github/workflows/mls-bootstrap.yml'
+concurrency:
+  group: alpha-wagerz-daily-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   mls:
     runs-on: ubuntu-latest
@@ -42,7 +46,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install requests python-dotenv numpy scipy pandas
+      - run: pip install requests python-dotenv numpy scipy pandas boto3
+      - name: Restore latest R2 feeds
+        env:
+          R2_DATA_ACCESS_KEY_ID: ${{ secrets.R2_DATA_ACCESS_KEY_ID }}
+          R2_DATA_SECRET_ACCESS_KEY: ${{ secrets.R2_DATA_SECRET_ACCESS_KEY }}
+          R2_DATA_ENDPOINT_URL: ${{ secrets.R2_DATA_ENDPOINT_URL }}
+        run: |
+          python -m scripts.r2_publish restore mls website/public/data
       - uses: actions/cache@v4
         with:
           path: data/cache/mls
@@ -55,17 +66,9 @@ jobs:
           cp -r data/processed/mls/. website/public/data/mls/
       - name: Verify and publish MLS only
         if: github.ref_name == 'main' && (inputs.publish == true || github.event_name == 'push')
-        working-directory: website
+        env:
+          R2_DATA_ACCESS_KEY_ID: ${{ secrets.R2_DATA_ACCESS_KEY_ID }}
+          R2_DATA_SECRET_ACCESS_KEY: ${{ secrets.R2_DATA_SECRET_ACCESS_KEY }}
+          R2_DATA_ENDPOINT_URL: ${{ secrets.R2_DATA_ENDPOINT_URL }}
         run: |
-          git config user.name "Alpha Wagerz Automation"
-          git config user.email "actions@github.com"
-          git add public/data/mls
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Automated MLS data update"
-          for attempt in 1 2 3 4 5; do
-            git fetch origin main
-            git rebase origin/main || { git rebase --abort; exit 1; }
-            if git push origin HEAD:main; then exit 0; fi
-            sleep 2
-          done
-          exit 1
+          python -m scripts.r2_publish publish mls website/public/data
