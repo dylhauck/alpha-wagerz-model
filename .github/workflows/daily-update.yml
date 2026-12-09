@@ -526,6 +526,23 @@ jobs:
             python -m scripts.previous_slate "$SPORT" ../alpha-wagerz-web/public/data
           fi
 
+      - name: Set up Node for ticket archive
+        if: github.ref_name == 'main'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Archive Alpha Picks before kickoff
+        if: github.ref_name == 'main'
+        continue-on-error: true
+        run: |
+          if [ "$SPORT" = mls ]; then
+            web=website
+          else
+            web=alpha-wagerz-web
+          fi
+          node --experimental-strip-types "$web/scripts/archive-alpha-picks.ts" "$SPORT" "$web/public/data"
+
       - name: Publish this sport's data
         if: github.ref_name == 'main'
         run: |
