@@ -354,7 +354,7 @@ def parse_markets(book,items):
         name=norm(market_name(m));p="Full Game"
         for suffix,period in (("ht","1H"),("1h","1H"),("2h","2H")):
             if name.endswith(suffix):name=name[:-len(suffix)];p=period;break
-        if name not in ("ml","spread","totals","bothteamstoscore","teamtotalhome","teamtotalaway","anytimegoalscorer","firstgoalscorer") and name not in pp.PROP_STATS:continue
+        if name not in ("ml","spread","totals","bothteamstoscore","teamtotalhome","teamtotalaway","anytimegoalscorer","firstgoalscorer") and name not in pp.PROP_STATS and name!="playertoscore":continue
         target=output.setdefault(p,{})
         for r in rows(m):
             def prices(*keys):
@@ -377,8 +377,8 @@ def parse_markets(book,items):
             elif name=="bothteamstoscore":
                 q=prices("yes","no")
                 if q:target.setdefault("btts",{"yes":q[0],"no":q[1],"bookmaker":book})
-            elif name=="anytimegoalscorer" and p=="Full Game":
-                label=m.get("label") or r.get("label") or r.get("name")
+            elif name in ("anytimegoalscorer","playertoscore") and p=="Full Game":
+                label=m.get("label") or m.get("player") or r.get("label") or r.get("player") or r.get("name")
                 line=number(r.get("hdp",r.get("line")))
                 # Anytime scoring means at least one goal, not 2+, 3+ or first goal.
                 if line is not None and line!=.5:continue
@@ -587,6 +587,7 @@ def run():
             scorer_picks=matchup_scorer_picks(g,projections.get("Full Game"),scorers,history,regulation,require_odds=False)
             game_profiles=pp.player_game_data(g,player_seasons[str(today.year)],rosters,reports,latest_reports,market,regulation,scorers,scorer_picks,norm)
             picks=candidates(g,projections.get("Full Game"),market.get("Full Game",{}),scorer_picks)+pp.prop_candidates(g,game_profiles)
+            game_profiles=pp.display_player_props(g,game_profiles,regulation,market,scorers,norm)
             out.append({**g,"projections":projections,"markets":market,"scorers":sorted(scorers,key=lambda x:-x["probability"]),"history":h2h,"picks":picks,"player_details":game_profiles})
         payload={"generated_at":generated,"slate_date":dates[idx] if idx<len(dates) else None,"schedule_status":"ok","games":out,"teams":list(teams.values()),"team_seasons":{str(y):team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":player_seasons,"player_profiles":profiles,"current_season":today.year,"injuries":reports,"latest_availability":latest_reports,"availability_report":injury_coverage["official"],"coverage":{"injuries":injury_coverage,"rosters":{tid:len(pids) for tid,pids in rosters.items()},"players":coverage,"markets":market_status,"validation":validation},"model":"independent Poisson regulation goals; chronological baseline; uncalibrated"}
         for folder in ([OUT,WEB] if WEB.parent.parent.exists() else [OUT]):

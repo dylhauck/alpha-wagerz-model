@@ -502,10 +502,24 @@ def run_league(label,today,now):
             covered={r["team_id"] for r in graph_scorers}
             graph_scorers += [r for r in saved.get("scorers",[]) if r["team_id"] not in covered]
         h2h,recent_form=display_history(g,display_results)
-        display_profiles=display_opponent_stats(g,[dict(p) for p in (game_profiles or saved.get("player_details",[]))],display_rows)
-        projected.append({**g,"league":label,"projections":models if is_pregame else saved.get("projections",{}),"markets":market,"scorers":graph_scorers,"history":h2h,"recent_form":recent_form,"picks":picks,"player_details":display_profiles})
+        # A separate latest pregame player-market snapshot avoids losing props
+        # after kickoff without altering captured ticket prices or picks.
+        display_market=market if is_pregame else saved.get("player_market_snapshot",market)
+        if is_pregame and not any(display_market.get("Full Game",{}).get(k) for k in ("scorers","player_props")):
+            display_market=archived.get(g["game_id"],{}).get("player_market_snapshot",market)
+        extended=pp.player_game_data(g,graph_players,rosters,game_reports,{},display_market,observed,graph_scorers,graph_models,m.norm)
+        pool={(p["team_id"],p["player_id"]):p for p in extended}
+        pool.update({(p["team_id"],p["player_id"]):p for p in (game_profiles or saved.get("player_details",[]))})
+        display_profiles=pp.display_player_props(g,list(pool.values()),observed,display_market,graph_scorers,m.norm)
+        display_profiles=display_opponent_stats(g,display_profiles,display_rows)
+        projected.append({**g,"league":label,"projections":models if is_pregame else saved.get("projections",{}),"markets":market,"scorers":graph_scorers,"history":h2h,"recent_form":recent_form,"picks":picks,"player_details":display_profiles,"player_market_snapshot":display_market})
     for g in projected:
-        if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now:archived.setdefault(g["game_id"],g)
+        if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now:
+            captured=archived.setdefault(g["game_id"],g)
+            snapshot=g.get("player_market_snapshot",{})
+            if any(snapshot.get("Full Game",{}).get(k) for k in ("scorers","player_props")):
+                captured["player_market_snapshot"]=snapshot
+            captured["player_details"]=g["player_details"]
     ticket_path=folder/"tickets.json"
     stored=json.loads(ticket_path.read_text()) if ticket_path.exists() else {}
     finals={g["game_id"]:g for g in history}

@@ -8,8 +8,10 @@ import math
 
 PROP_STATS={"playershots":"shots","playershotsontarget":"shots_on_target",
             "playertoassist":"assists","playerassists":"assists",
+            "playertoscoreorassist":"score_or_assist","playertoscoreandassist":"score_and_assist",
             "goalkeepersaves":"saves","playertobebooked":"yellow_cards",
             "playersaves":"saves"}
+BINARY_MARKETS={"playertoassist","playertoscoreorassist","playertoscoreandassist"}
 FIELDS=("goals","assists","shots","shots_on_target","minutes","saves","yellow_cards","red_cards")
 LABELS={"goals":"Goals","assists":"Assists","shots":"Shots","shots_on_target":"Shots on Target",
         "saves":"Saves","yellow_cards":"Yellow Cards"}
@@ -19,13 +21,14 @@ def parse_player_market(name,market,row,book,norm,number,american):
     # cannot be modeled from yellow cards alone, so do not map it.
     stat=PROP_STATS.get(name)
     if not stat or name=="playertobebooked":return None
-    player=market.get("label") or row.get("label") or row.get("player") or row.get("name")
+    player=market.get("label") or market.get("player") or row.get("label") or row.get("player") or row.get("name")
     if not isinstance(player,str) or not player.strip():return None
     line=number(row.get("hdp",row.get("line")))
-    if line is None and name=="playertoassist":line=.5
+    if line is None and name in BINARY_MARKETS:line=.5
+    if name in BINARY_MARKETS and line!=.5:return None
     if line is None or line<0 or line>100:return None
     over=american(row.get("over"));under=american(row.get("under"))
-    if name=="playertoassist" and line==.5:
+    if name in BINARY_MARKETS and line==.5:
         if over is None:over=american(row.get("yes",row.get("odds",row.get("price"))))
         if under is None:under=american(row.get("no"))
     if over is None and under is None:return None
@@ -102,7 +105,7 @@ def player_game_data(g,players,rosters,reports,latest_reports,market,rows,scorer
             for q in quotes:
                 if norm(q["player"])!=name:continue
                 stat=q["stat"];line=q["line"]
-                vals=[r[stat] for r in recent if isinstance(r.get(stat),(int,float)) and math.isfinite(r[stat])]
+                vals=observed_values(recent,stat)
                 # Half lines have binary settlement. Whole lines are displayed
                 # as quotes only; no implicit push or substitute rule.
                 valid=len(vals)>=10 and not unavailable and abs(line%1-.5)<1e-8
@@ -128,7 +131,7 @@ def prop_candidates(g,profiles):
     best={}
     for p in profiles:
         for q in p["props"]:
-            if q["stat"]=="goals":continue
+            if q["stat"]=="goals" or q["stat"] not in LABELS:continue
             for side in ("over","under"):
                 price=q.get(side);prob=q.get(side+"_probability")
                 if not isinstance(price,int) or not isinstance(prob,(int,float)) or not 0<prob<1:continue
@@ -150,3 +153,64 @@ def settle_prop(p,g,rows):
     if not isinstance(n,(int,float)):return "pending"
     delta=(n-line)*(1 if side=="over" else -1)
     return "win" if delta>0 else "loss" if delta<0 else "push"
+
+
+# Required player-dialog markets are informational even when no book posts a line.
+# Score OR assist and score AND assist are different events; use observed paired
+# outcomes, never a sum/product of separate marginal probabilities.
+DISPLAY_LINES={"goals":(.5,),"assists":(.5,),"score_or_assist":(.5,),"score_and_assist":(.5,),
+               "shots_on_target":(.5,1.5,2.5),"shots":(.5,1.5,2.5)}
+def observed_values(rows,stat):
+    def valid(n):return isinstance(n,(int,float)) and not isinstance(n,bool) and math.isfinite(n) and n>=0
+    if stat in ("score_or_assist","score_and_assist"):
+        both=stat=="score_and_assist"
+        return [int((r["goals"]>0 and r["assists"]>0) if both else (r["goals"]>0 or r["assists"]>0))
+                for r in rows if valid(r.get("goals")) and valid(r.get("assists"))]
+    return [r[stat] for r in rows if valid(r.get(stat))]
+
+def display_player_props(g,details,rows,market,scorers,norm):
+    """Attach separate, roster-verified player dialog lines; never generate picks."""
+    grouped=defaultdict(dict)
+    for r in rows:
+        if r["game_date"]<g["game_date"]:
+            grouped[r["player_id"],r["team_id"]].setdefault(r["game_id"],r)
+    counts=defaultdict(int)
+    for p in details:counts[norm(p["player"])]+=1
+    full=market.get("Full Game",{})
+    raw=unique_quotes(full.get("player_props",[])+[
+        {"player":q["player"],"stat":"goals","line":.5,"over":q["odds"],"under":None,"bookmaker":q["bookmaker"]}
+        for q in full.get("scorers",[])],norm)
+    graph={(s["player_id"],s["team_id"]):s for s in scorers}
+    out=[]
+    for p in details:
+        p=dict(p)
+        key=(p["player_id"],p["team_id"])
+        recent=sorted(grouped[key].values(),key=lambda r:(r["game_date"],r["game_id"]),reverse=True)[:24]
+        quotes=defaultdict(list)
+        if counts[norm(p["player"])]==1:
+            for q in raw:
+                if norm(q["player"])==norm(p["player"]):quotes[q["stat"],q["line"]].append(q)
+        lines=dict.fromkeys((stat,line) for stat,values in DISPLAY_LINES.items() for line in values)
+        lines.update(dict.fromkeys(quotes))
+        display=[]
+        for stat,line in lines:
+            vals=observed_values(recent,stat)
+            enough=len(vals)>=10 and not p.get("unavailable")
+            binary=abs(line%1-.5)<1e-8
+            probability=(sum(v>line for v in vals)+.5)/(len(vals)+1) if enough and binary else None
+            projection=round(sum(vals)/len(vals),3) if enough else None
+            samples=len(vals);model="recent observed appearance baseline"
+            scorer=graph.get(key,{})
+            if stat=="goals" and line==.5 and not p.get("unavailable"):
+                goal_prob=scorer.get("graph_probability",p.get("scoring_probability"))
+                if isinstance(goal_prob,(int,float)) and 0<=goal_prob<=1:
+                    probability=goal_prob
+                    samples=scorer.get("graph_samples",scorer.get("goals_samples",samples))
+                    model="historical appearance estimate" if scorer.get("graph_basis")=="historical" else "matchup-adjusted scoring baseline"
+            for q in quotes.get((stat,line)) or [{"bookmaker":"","over":None,"under":None}]:
+                display.append({"stat":stat,"line":line,"bookmaker":q["bookmaker"],"over":q.get("over"),"under":q.get("under"),
+                                "projection":projection,"over_probability":probability,"under_probability":1-probability if probability is not None else None,
+                                "samples":samples,"model":model})
+        p["display_props"]=display
+        out.append(p)
+    return out

@@ -40,3 +40,27 @@ class SoccerPlayerPropsTests(unittest.TestCase):
         self.assertEqual(pp.settle_prop(p,past[1],rows),"win")
         self.assertEqual(pp.settle_prop(p,past[1],[]),"pending")
         self.assertEqual(pp.regulation_rows([dict(past[1],status="STATUS_FINAL_AET")],rows),[])
+
+
+    def test_binary_combo_markets_and_observed_joint_samples(self):
+        books=u.parse_markets("FanDuel",[
+            {"name":"Player To Score or Assist","label":"Example Player","odds":[{"odds":"2.00"}]},
+            {"name":"Player To Score and Assist","label":"Example Player","odds":[{"yes":"5.00"}]},
+            {"name":"Player To Score","label":"Example Player","odds":[{"odds":"3.00"}]},
+            {"name":"Player To Score or Assist HT","label":"Example Player","odds":[{"odds":"2.00"}]},
+            {"name":"Player Shots on Target","label":"Example Player","odds":[{"hdp":1.5,"over":"2.10"}]}])
+        self.assertEqual([q["stat"] for q in books["Full Game"]["player_props"]],["score_or_assist","score_and_assist","shots_on_target"])
+        self.assertEqual(books["Full Game"]["scorers"][0]["odds"],200)
+        g={"game_date":"2026-12-10"}
+        player={"player":"Example Player","player_id":"1","team_id":"a"}
+        rows=[{**player,"game_id":str(i),"game_date":f"2026-11-{i+1:02d}","goals":int(i<5),"assists":int(3<=i<8),"shots_on_target":2} for i in range(10)]
+        rows.append({**rows[0],"game_id":"missing","assists":None})
+        display=pp.display_player_props(g,[player],rows,books,[],u.norm)[0]["display_props"]
+        by={(q["stat"],q["line"]):q for q in display}
+        self.assertAlmostEqual(by["score_or_assist",.5]["over_probability"],8.5/11)
+        self.assertAlmostEqual(by["score_and_assist",.5]["over_probability"],2.5/11)
+        self.assertEqual(by["score_and_assist",.5]["over"],400)
+        self.assertIsNone(by["assists",.5]["over"])
+        self.assertEqual(by["shots_on_target",1.5]["over"],110)
+        self.assertIsNone(pp.display_player_props(g,[{**player,"unavailable":True}],rows,books,[],u.norm)[0]["display_props"][0]["over_probability"])
+        self.assertEqual(pp.observed_values([{"goals":1,"assists":None}],"score_or_assist"),[])
