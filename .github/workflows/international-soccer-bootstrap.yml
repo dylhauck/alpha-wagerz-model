@@ -18,6 +18,7 @@ permissions:
 concurrency:
   group: alpha-wagerz-daily-${{ github.ref_name }}
   cancel-in-progress: false
+  queue: max
 jobs:
   international-soccer:
     runs-on: ubuntu-latest

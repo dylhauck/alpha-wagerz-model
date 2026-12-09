@@ -24,6 +24,7 @@ on:
 concurrency:
   group: alpha-wagerz-daily-${{ github.ref_name }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   mls:
@@ -32,6 +33,7 @@ jobs:
     concurrency:
       group: alpha-wagerz-mls
       cancel-in-progress: false
+      queue: max
     env:
       MLS_FULL_BACKFILL: ${{ github.event_name == 'push' || inputs.full_backfill == true }}
       ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
