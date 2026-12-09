@@ -335,7 +335,23 @@ def capture(root, sport, now):
     keep=set(sorted(days,reverse=True)[:14])
     if previous:
         keep.add(previous)
-    write(archive/"archive.json",{"sport":sport,"days":{d:days[d] for d in sorted(keep)},"previous_date":previous})
+    # Settle exact frozen tickets, without regenerating selections.
+    ticket_days=state.get("tickets",{})
+    for day,slots in ticket_days.items():
+        for slot in slots.values():
+            for group in slot.get("groups",[]):
+                for ticket in group.get("tickets",[]):
+                    statuses=[]
+                    for leg in ticket.get("legs",[]):
+                        matches=[g for ident,g in days.get(day,{}).items()
+                                 if leg["id"].startswith(ident+":") and leg["game"]==g["away"]+" @ "+g["home"]]
+                        status=grade_selection(leg["pick"],matches[0],sport) if len(matches)==1 else "pending"
+                        leg["status"]=status
+                        statuses.append(status)
+                    ticket["status"]=("loss" if "loss" in statuses else "pending" if not statuses or "pending" in statuses
+                                      else "win" if "win" in statuses else "push" if "push" in statuses else "void")
+    write(archive/"archive.json",{"sport":sport,"days":{d:days[d] for d in sorted(keep)},"previous_date":previous,
+                                 "tickets":{d:v for d,v in ticket_days.items() if d in keep}})
     print("Previous slate:",sport,previous,"archived days",len(keep))
 
 if __name__=="__main__":
