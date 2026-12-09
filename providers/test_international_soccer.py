@@ -88,4 +88,38 @@ class AlphaPicksRefreshTests(unittest.TestCase):
         self.assertEqual(pp.settle_prop(dict(p,stat="score_and_assist"),g,rows),"loss")
         self.assertEqual(pp.settle_prop(p,g,[dict(rows[0],assists=None)]),"pending")
 
+
+class StandingsTests(unittest.TestCase):
+    def test_records_and_group_rank_are_provider_values(self):
+        from providers.international_soccer import parse_standings
+        def row(sid, name, rank, wins, draws, losses):
+            return {"team":{"id":sid,"displayName":name},"stats":[
+                {"name":k,"value":v} for k,v in
+                (("rank",rank),("wins",wins),("ties",draws),("losses",losses),
+                 ("gamesPlayed",wins+draws+losses))]}
+        teams={"odds-a":{"name":"Inter Milano"},"odds-b":{"name":"Real Madrid"}}
+        a=row("1","Internazionale",2,3,0,1)
+        b=row("2","Real Madrid",1,2,2,0)
+        payload={"children":[{"name":"League Phase","standings":{"entries":[a,b]}}]}
+        result=parse_standings(payload,teams)
+        self.assertEqual(result["odds-a"],{"wins":3,"draws":0,"losses":1,"rank":2,
+                                           "group":"League Phase","source":"ESPN"})
+        self.assertEqual(result["odds-b"]["rank"],1)
+        # A second conflicting stage is not an interchangeable current rank.
+        payload["children"].append({"name":"Group A","standings":{"entries":[a]}})
+        self.assertNotIn("odds-a",parse_standings(payload,teams))
+        # Missing draws cannot be silently treated as zero.
+        b["stats"]=[s for s in b["stats"] if s["name"]!="ties"]
+        self.assertNotIn("odds-b",parse_standings(payload,teams))
+
+    def test_missing_rank_and_exact_espn_identity(self):
+        from providers.international_soccer import parse_standings
+        team={"7":{"name":"Club alias"}}
+        payload={"children":[{"name":"Group B","standings":{"entries":[
+            {"team":{"id":"7","displayName":"Different source name"},"stats":[
+                {"name":"wins","value":0},{"name":"ties","value":0},{"name":"losses","value":0}]}]}}]}
+        self.assertIsNone(parse_standings(payload,team,espn_ids=True)["7"]["rank"])
+        self.assertEqual(parse_standings(payload,team,espn_ids=True)["7"]["wins"],0)
+
+
 if __name__=="__main__":unittest.main()

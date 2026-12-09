@@ -487,6 +487,70 @@ def select_slates(games,today,now,stamp):
     return dates,[g for g in eligible if g["game_date"] in dates]
 
 
+
+def parse_standings(payload, teams, *, espn_ids=False):
+    """Only provider-published season records and table ranks; never calendar-year ranks."""
+    from providers.soccer_stats import source_team_matches
+    source_teams = {}
+    rows = defaultdict(list)
+
+    def integer(value, minimum=0):
+        if type(value) in (int, float) and value >= minimum and value < 10000 and value == int(value):
+            return int(value)
+        return None
+
+    def visit(node, parent=""):
+        if not isinstance(node, dict):
+            return
+        group = node.get("name") or node.get("abbreviation") or parent
+        for entry in (node.get("standings") or {}).get("entries", []):
+            team = entry.get("team") or {}
+            sid = str(team.get("id") or "")
+            name = team.get("displayName") or team.get("name")
+            if not sid or not name:
+                continue
+            source_teams[sid] = {"name": name, "aliases": [v for v in
+                (name, team.get("shortDisplayName"), team.get("location"), team.get("name")) if v]}
+            stats = {s.get("name"): s.get("value") for s in entry.get("stats", [])}
+            wins, draws, losses = (integer(stats.get(k)) for k in ("wins", "ties", "losses"))
+            games = integer(stats.get("gamesPlayed"))
+            rank = integer(stats.get("rank"), 1)
+            if None in (wins, draws, losses) or (games is not None and games != wins + draws + losses):
+                continue
+            rows[sid].append({"wins": wins, "draws": draws, "losses": losses,
+                              "rank": rank, "group": group if isinstance(group, str) else "",
+                              "source": "ESPN"})
+        for child in node.get("children", []):
+            visit(child, group)
+
+    visit(payload)
+    crosswalk = source_team_matches(teams, source_teams)
+    if espn_ids:
+        crosswalk = {sid: sid for sid in source_teams if sid in teams}
+    result = {}
+    for sid, tid in crosswalk.items():
+        # Do not choose arbitrarily between multiple stages/tables for a club.
+        candidates = rows.get(sid, [])
+        if candidates and all(row == candidates[0] for row in candidates):
+            result[tid] = candidates[0]
+    return result
+
+
+def current_standings(code, teams, *, espn_ids=False):
+    import requests
+    try:
+        response = requests.get(
+            "https://site.web.api.espn.com/apis/v2/sports/soccer/" + code + "/standings",
+            timeout=(5, 15), headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0"})
+        response.raise_for_status()
+        result = parse_standings(response.json(), teams, espn_ids=espn_ids)
+        print(code, "current standings matched:", len(result), flush=True)
+        return result
+    except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError) as exc:
+        print(code, "current standings unavailable:", type(exc).__name__, flush=True)
+        return {}
+
+
 def run_league(label,today,now):
     m=competition_module(label);code=COMPETITIONS[label][0]
     folder=DEST/code
@@ -649,7 +713,8 @@ def run_league(label,today,now):
     cutoff=(today-timedelta(days=120)).isoformat()
     archived={gid:g for gid,g in archived.items() if g["game_date"]>=cutoff}
     previous=max((g["game_date"] for g in archived.values() if g["game_date"]<today.isoformat() and g.get("scores",{}).get("Full Game")),default=None)
-    meta={"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"player_profiles":profiles,"injuries":reports,"latest_availability":{},"coverage":{"schedule_source":"Odds-API.io" if fallback else "ESPN","players":coverage,"markets":market_status,"validation":validation,"scoring_history":scoring_coverage},"model":"independent competition-specific Poisson regulation scoring baseline"}
+    standings=current_standings(code,teams,espn_ids=not fallback)
+    meta={"standings":standings,"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"player_profiles":profiles,"injuries":reports,"latest_availability":{},"coverage":{"schedule_source":"Odds-API.io" if fallback else "ESPN","players":coverage,"markets":market_status,"validation":validation,"scoring_history":scoring_coverage},"model":"independent competition-specific Poisson regulation scoring baseline"}
     feeds={}
     for i,name in enumerate(("current","next")):
         d=dates[i] if i<len(dates) else None
