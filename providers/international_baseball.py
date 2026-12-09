@@ -17,7 +17,7 @@ def norm(s): return re.sub(r"[^a-z0-9]","",str(s or "").lower())
 def league_name(row):
     if not isinstance(row,dict):return None
     names={norm(row.get("slug")),norm(row.get("name"))}
-    for label,aliases in {"NPB":{"japannpb","npb","japannpbplayoffs","japannipponprofessionalbaseball"},"KBO":{"southkoreakbo","koreakbo","kbo","southkoreakboplayoffs","koreakboplayoffs"},"World Baseball Classic":{"worldbaseballclassic","internationalworldbaseballclassic","worldworldbaseballclassic"}}.items():
+    for label,aliases in {"NPB":{"japannpb","npb","japannpbplayoffs","japannipponprofessionalbaseball","nipponprofessionalbaseball","japannpbregularseason","japannpbclimaxseries"},"KBO":{"southkoreakbo","koreakbo","kbo","southkoreakboplayoffs","koreakboplayoffs","southkoreakboleague","koreakboleague","korearepublickbo","southkoreakoreabaseballorganization"},"World Baseball Classic":{"worldbaseballclassic","internationalworldbaseballclassic","worldworldbaseballclassic","internationalworldbaseballclassicwbc","worldbaseballclassicwbc","internationalwbc"}}.items():
         if names & aliases:return label
 def rows(p):
     if isinstance(p,list):return p
@@ -122,9 +122,10 @@ def settle_tickets(groups, results):
 
 def run():
     now=datetime.now(CT);today=now.date();books=configured_books()
-    catalog=rows(get("leagues",sport="baseball"))
+    catalog=rows(get("leagues",sport="baseball",all="true"))
+    print("Baseball league catalog:", [(r.get("slug"),r.get("name")) for r in catalog if isinstance(r,dict)],flush=True)
     leagues={r["slug"]:league_name(r) for r in catalog if isinstance(r,dict) and r.get("slug") and league_name(r)}
-    if not leagues:raise RuntimeError("No matching international baseball leagues found")
+    if not leagues:raise RuntimeError("No matching international baseball leagues in full provider catalog; see slug/name diagnostic above")
     old={}
     path=DEST/"history.json"
     if path.exists():old={g["game_id"]:g for g in json.loads(path.read_text())["games"]}
@@ -136,11 +137,11 @@ def run():
             batch=rows(get("historical/events",sport="baseball",league=slug,**{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"}))
             for e in batch:
                 g=final(e,event(e,label,slug),now)
-                if g:history[g["game_id"]]=g
+                if g and league_name(e.get("league"))==label and e["league"].get("slug")==slug:history[g["game_id"]]=g
             start=end+timedelta(days=1)
         for e in rows(get("events",sport="baseball",league=slug,status="pending",**{"from":now.astimezone(timezone.utc).isoformat(),"to":(now+timedelta(days=30)).astimezone(timezone.utc).isoformat()})):
             g=event(e,label,slug)
-            if g and e.get("status")=="pending" and datetime.fromisoformat(g["game_datetime_utc"])>now:pending[g["game_id"]]=g
+            if g and league_name(e.get("league"))==label and e["league"].get("slug")==slug and e.get("status")=="pending" and datetime.fromisoformat(g["game_datetime_utc"])>now:pending[g["game_id"]]=g
     games=sorted(pending.values(),key=lambda g:g["game_datetime_utc"])
     finals=sorted(history.values(),key=lambda g:g["game_datetime_utc"])
     shared.CONFIG["international-baseball"]={"window":25,"periods":{}}
