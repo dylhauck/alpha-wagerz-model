@@ -238,10 +238,82 @@ def grade_groups(groups,finals,rows):
             t["grade"]="loss" if "loss" in grades else "pending" if "pending" in grades else "push" if all(g=="push" for g in grades) else "win"
     return result
 
+def odds_schedule(m,label,teams,today):
+    """Use the configured licensed odds provider when ESPN rejects access."""
+    from providers.nba.nba_live_markets import api_get
+    from providers.ufc.markets import event_participants,event_stamp
+    import hashlib
+    key=os.environ["ODDS_API_IO_KEY"]
+    def get(endpoint,**params):
+        data=api_get(endpoint,{"apiKey":key,**params})
+        if isinstance(data,dict):
+            data=next((data[k] for k in ("events","leagues","data") if isinstance(data.get(k),list)),None)
+        if not isinstance(data,list):raise ValueError("Invalid odds provider "+endpoint+" response")
+        return data
+    catalog=get("leagues",sport="football",all="true")
+    slugs={x["slug"] for x in catalog if isinstance(x,dict) and x.get("slug") and league_matches(x,COMPETITIONS[label][1])}
+    if not slugs:raise RuntimeError("No verified odds league for "+label)
+    games={}
+    now=datetime.now(timezone.utc)
+    def team(name):
+        # Stable provider-local identity, no guessed ESPN identity or logo.
+        aliases=[tid for tid,t in teams.items() if shared.norm(name) in {shared.norm(v) for v in [t["name"],*t["aliases"]]}]
+        if len(aliases)==1:return aliases[0]
+        tid="odds-"+hashlib.sha256(shared.norm(name).encode()).hexdigest()[:20]
+        teams.setdefault(tid,{"id":tid,"name":name,"abbr":name,"logo":"","aliases":[name]})
+        return tid
+    def parse(e,slug,finished):
+        if not isinstance(e,dict):return
+        lg=e.get("league")
+        if lg and not league_matches(lg,COMPETITIONS[label][1]):return
+        h,a=event_participants(e);dt=event_stamp(e);eid=e.get("id") or e.get("eventId")
+        if not eid or not dt or not a or not h or shared.norm(a)==shared.norm(h):return
+        if any(shared.norm(n).startswith(("tbd","tba","winner","loser","unknown")) for n in (a,h)):return
+        status=e.get("status")
+        if finished and (status not in ("settled","finished") or dt>=now):return
+        if not finished and (status!="pending" or dt<=now):return
+        ai,hi=team(a),team(h)
+        scores={}
+        if finished:
+            # Explicit regulation period only: never mistake extra time for 90 minutes.
+            raw=e.get("scores") or {};periods=raw.get("periods") or {}
+            def pair(p):
+                if not isinstance(p,dict):return None
+                v=[shared.number(p.get(k)) for k in ("away","home")]
+                return v if all(n is not None and n>=0 and n.is_integer() for n in v) else None
+            full=pair(periods.get("ft"))
+            first=pair(periods.get("p1"));second=pair(periods.get("p2"))
+            if full is not None:scores["Full Game"]=full
+            elif first is not None and second is not None:scores["Full Game"]=[first[i]+second[i] for i in range(2)]
+            if first is not None:scores["1H"]=first
+            if second is not None:scores["2H"]=second
+            if "Full Game" not in scores:return
+        gid="odds-"+str(eid)
+        games[gid]={"game_id":gid,"game_date":dt.astimezone(shared.CT).date().isoformat(),"game_datetime_utc":dt.astimezone(timezone.utc).isoformat(),"away_team_id":ai,"home_team_id":hi,"away_team":teams[ai]["abbr"],"home_team":teams[hi]["abbr"],"venue":None,"neutral":label=="World Cup","state":"post" if finished else "pre","status":"STATUS_FULL_TIME" if finished else "STATUS_SCHEDULED","scores":scores}
+    for slug in sorted(slugs):
+        start=today-timedelta(days=730)
+        while start<=today:
+            end=min(start+timedelta(days=6),today)
+            path=m.CACHE/("odds-"+hashlib.sha256(slug.encode()).hexdigest()[:10]+"-"+start.isoformat()+".json")
+            if end<today-timedelta(days=7) and path.exists():
+                batch=json.loads(path.read_text())
+            else:
+                batch=get("historical/events",sport="football",league=slug,**{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"})
+                if end<today-timedelta(days=7):m.write(path,batch)
+            for e in batch:parse(e,slug,True)
+            start=end+timedelta(days=1)
+        for e in get("events",sport="football",league=slug,status="pending"):parse(e,slug,False)
+    if not any(g["scores"] for g in games.values()):raise RuntimeError("No verified regulation history in odds provider")
+    return sorted(games.values(),key=lambda g:g["game_datetime_utc"])
+
 def run_league(label,today,now):
     m=competition_module(label);code=COMPETITIONS[label][0]
     folder=DEST/code
-    teams=m.directory();games=m.schedule(teams,today)
+    teams=m.directory();fallback=False
+    try:games=m.schedule(teams,today)
+    except Exception as exc:
+        print(label,"ESPN unavailable; switching to licensed provider:",type(exc).__name__,flush=True)
+        games=odds_schedule(m,label,teams,today);fallback=True
     history=[g for g in games if g["scores"] and m.stamp(g["game_datetime_utc"])<now]
     pending=[g for g in games if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now and g["away_team_id"] in teams and g["home_team_id"] in teams]
     # Exclude unresolved placeholder identities.
@@ -250,9 +322,9 @@ def run_league(label,today,now):
     active=[g for g in pending if g["game_date"] in dates]
     ids=sorted({g[k] for g in active for k in ("away_team_id","home_team_id")})
     forecast,validation=m.train(history)
-    rows,coverage=m.player_history(history,teams)
+    rows,coverage=([],{"matches_with_players":0,"historical_matches":len(history),"status":"unavailable_from_schedule_provider"}) if fallback else m.player_history(history,teams)
     players={str(y):m.aggregate_players([r for r in rows if r["game_date"].startswith(str(y))]) for y in (today.year,today.year-1)}
-    rosters=m.roster(teams,ids);reports=availability(m,teams,ids,today)
+    rosters={} if fallback else m.roster(teams,ids);reports={tid:None for tid in ids} if fallback else availability(m,teams,ids,today)
     markets,market_status=m.markets(active,teams)
     projected=[]
     for g in active:
@@ -277,7 +349,7 @@ def run_league(label,today,now):
     cutoff=(today-timedelta(days=120)).isoformat()
     archived={gid:g for gid,g in archived.items() if g["game_date"]>=cutoff}
     previous=max((g["game_date"] for g in archived.values() if g.get("scores",{}).get("Full Game")),default=None)
-    meta={"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"injuries":reports,"latest_availability":{},"coverage":{"players":coverage,"markets":market_status,"validation":validation},"model":"independent competition-specific Poisson regulation scoring baseline"}
+    meta={"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"injuries":reports,"latest_availability":{},"coverage":{"schedule_source":"Odds-API.io" if fallback else "ESPN","players":coverage,"markets":market_status,"validation":validation},"model":"independent competition-specific Poisson regulation scoring baseline"}
     feeds={}
     for i,name in enumerate(("current","next")):
         d=dates[i] if i<len(dates) else None
