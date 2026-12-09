@@ -1,0 +1,109 @@
+name: R2 Sport Verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: model
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: dylhauck/alpha-wagerz-web
+          ref: main
+          path: web
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'boto3>=1.38,<2'
+      - name: Verify sport objects and live website
+        working-directory: model
+        env:
+          R2_DATA_ACCESS_KEY_ID: ${{ secrets.R2_DATA_ACCESS_KEY_ID }}
+          R2_DATA_SECRET_ACCESS_KEY: ${{ secrets.R2_DATA_SECRET_ACCESS_KEY }}
+          R2_DATA_ENDPOINT_URL: ${{ secrets.R2_DATA_ENDPOINT_URL }}
+        run: |
+          python - <<'PY'
+          import os, re, json, hashlib, time
+          from pathlib import Path
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.parse import quote
+          import boto3
+          from botocore.config import Config
+          from scripts.r2_seed import BUCKET, collect, verify
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          endpoint = os.environ['R2_DATA_ENDPOINT_URL'].strip().rstrip('/')
+          if not re.fullmatch(r'https://[a-fA-F0-9]{32}\.r2\.cloudflarestorage\.com', endpoint):
+              raise ValueError('Invalid R2 endpoint')
+          client = boto3.client('s3', endpoint_url=endpoint, region_name='auto',
+              aws_access_key_id=os.environ['R2_DATA_ACCESS_KEY_ID'],
+              aws_secret_access_key=os.environ['R2_DATA_SECRET_ACCESS_KEY'],
+              config=Config(s3={'addressing_style':'path'}, retries={'mode':'standard','max_attempts':5},
+                  request_checksum_calculation='when_required', response_checksum_validation='when_required'))
+          root = Path('../web')
+          sha = re.search(r'export const SEED_COMMIT = "([a-f0-9]{40})"', (root/'lib/data/r2Transport.ts').read_text()).group(1)
+          prefix = f'snapshots/{sha}'
+          body = client.get_object(Bucket=BUCKET, Key=f'{prefix}/manifest.json')['Body']
+          try:
+              manifest = json.loads(body.read(2000001))
+          finally:
+              body.close()
+          if manifest['version'] != 1 or manifest['website_commit'] != sha:
+              raise ValueError('Invalid snapshot manifest')
+          files = collect(root)
+          opener = build_opener(NoRedirect())
+          failed = False
+          for sport, folder, required in [
+              ('UFC','ufc/',{'events.json','fighters.json','game_projections.json','rankings.json','market.json'}),
+              ('NCAA Football','ncaa/football/',{'slate.json','game_projections.json','teams.json','player_stats.json','betting_projections.json'}),
+              ('NCAA Baseball','ncaa/baseball/',{'slate.json','teams.json','team_stats.json','hitters.json','pitchers.json','betting_projections.json'})]:
+              rows = [f for f in files if f[0].startswith(folder)]
+              errors = []
+              missing = required - {f[0][len(folder):] for f in rows}
+              if missing:
+                  errors.append(f'Missing required tracked files: {sorted(missing)}')
+              remote_ok = live_ok = 0
+              for key, path, size, digest in rows:
+                  try:
+                      entry = manifest['files'][key]
+                      if entry != {'key':f'{prefix}/data/{key}','bytes':size,'sha256':digest}:
+                          raise ValueError('Snapshot differs from current tracked data')
+                      verify(client, entry['key'], size, digest)
+                      remote_ok += 1
+                  except Exception as exc:
+                      errors.append(f'{key}: R2 {type(exc).__name__}: {exc}')
+                      continue
+                  try:
+                      url = 'https://alpha-wagerz-web-eta.vercel.app/api/sports-data/' + quote(key, safe='/') + '?verify=' + str(time.time_ns())
+                      with opener.open(Request(url, headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'}), timeout=60) as response:
+                          if response.headers.get('X-Alpha-Data-Source') != 'r2-seed':
+                              raise ValueError('Response not from R2')
+                          h = hashlib.sha256()
+                          length = 0
+                          while chunk := response.read(1024*1024):
+                              length += len(chunk)
+                              if length > size:
+                                  raise ValueError('Response exceeds expected size')
+                              h.update(chunk)
+                          if length != size or h.hexdigest() != digest:
+                              raise ValueError('Live checksum mismatch')
+                      live_ok += 1
+                  except Exception as exc:
+                      errors.append(f'{key}: live {type(exc).__name__}: {exc}')
+              print(f'{sport}: R2 {remote_ok}/{len(rows)}, live {live_ok}/{len(rows)}')
+              for error in errors:
+                  print(error)
+              failed |= bool(errors) or not rows
+          if failed:
+              raise SystemExit(1)
+          PY
