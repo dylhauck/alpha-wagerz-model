@@ -515,6 +515,17 @@ jobs:
 
           echo "Updated Statcast master and metadata saved to R2."
 
+      - name: Archive pregame slate and update previous results
+        continue-on-error: true
+        if: github.ref_name == 'main'
+        run: |
+          if [ "$SPORT" = mls ]; then
+            python -m scripts.previous_slate "$SPORT" website/public/data
+          else
+            cd alpha-wagerz-model
+            python -m scripts.previous_slate "$SPORT" ../alpha-wagerz-web/public/data
+          fi
+
       - name: Publish this sport's data
         if: github.ref_name == 'main'
         run: |
@@ -565,6 +576,9 @@ jobs:
               exit 1
             fi
             git -C "$web" add -A -- "$path"
+          fi
+          if [ -f "$web/public/data/previous/$SPORT/archive.json" ]; then
+            git -C "$web" add -A -- "public/data/previous/$SPORT"
           fi
           # Reject malformed changed JSON before allowing the publisher to use it.
           python - "$web" <<'PY'
