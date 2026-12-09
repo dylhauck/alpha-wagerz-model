@@ -1,0 +1,181 @@
+"""International soccer: isolated ESPN competition feeds using the established MLS regulation model."""
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+import importlib.util
+import json
+import os
+import sys
+from providers.mls import update as shared
+from providers.mls.availability import parse_espn
+
+ROOT=Path(__file__).resolve().parents[1]
+DEST=ROOT.parent/"alpha-wagerz-web/public/data/international/soccer"
+COMPETITIONS={
+    "Premier League":("eng.1",("englandpremierleague","englishpremierleague","premierleague","englandpremierleagueepl")),
+    "La Liga":("esp.1",("spainlaliga","laliga","spanishlaliga","spainprimera division")),
+    "Bundesliga":("ger.1",("germanybundesliga","bundesliga","germanbundesliga")),
+    "Serie A":("ita.1",("italyseriea","seriea","italianseriea")),
+    "Ligue 1":("fra.1",("franceligue1","ligue1","frenchligue1")),
+    "Champions League":("uefa.champions",("uefachampionsleague","internationalclubsuefachampionsleague","europeuefachampionsleague","championsleague","internationalchampionsleague")),
+    "Liga MX":("mex.1",("mexicoligamx","ligamx","mexicoligamxapertura","mexicoligamxclausura","mexicoligamxplayoffs")),
+    "World Cup":("fifa.world",("fifaworldcup","worldcup","internationalworldcup","worldfifaworldcup","worldworldcup")),
+}
+
+def league_matches(league,aliases):
+    vals=[league.get("slug"),league.get("name")] if isinstance(league,dict) else [league]
+    names={shared.norm(v) for v in vals if v}
+    if any(any(x in n for x in ("women","u19","u20","u21","u23","reserve","qualif","youth","friendly","virtual","esoccer")) for n in names):return False
+    allowed={shared.norm(a) for a in aliases}
+    return bool(names & allowed)
+
+def competition_module(label):
+    """Use a separate module instance: no globals in MLS or other competitions are modified."""
+    code,aliases=COMPETITIONS[label]
+    spec=importlib.util.spec_from_file_location("soccer_"+code.replace(".","_"),shared.__file__)
+    m=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    m.ESPN=shared.ESPN.rsplit("/",1)[0]+"/"+code
+    m.CACHE=ROOT/"data/cache/international/soccer"/code
+    m.is_mls_league=lambda lg:league_matches(lg,aliases)
+    def directory():
+        data=m.get("teams",{"limit":200})
+        teams={}
+        for sport in data.get("sports",[]):
+            for league in sport.get("leagues",[]):
+                for item in league.get("teams",[]):
+                    add_team(teams,item.get("team") or {})
+        if not teams:raise ValueError("Empty competition team directory")
+        return teams
+    m.directory=directory
+    original=m.parse_game
+    def parse_game(e,teams):
+        # Historical and relegated teams may not appear in the current directory.
+        for comp in e.get("competitions",[]):
+            for side in comp.get("competitors",[]):
+                add_team(teams,side.get("team") or {})
+        return original(e,teams)
+    m.parse_game=parse_game
+    return m
+
+def add_team(teams,t):
+    tid=str(t.get("id") or "");name=t.get("displayName")
+    if not tid or not name or shared.norm(name).startswith(("tbd","tba","winner","loser","unknown")):return
+    row={"id":tid,"name":name,"abbr":t.get("abbreviation") or name,"logo":next((x["href"] for x in t.get("logos",[]) if x.get("href")),""),"aliases":[v for v in (name,t.get("shortDisplayName"),t.get("name"),t.get("location")) if v]}
+    old=teams.get(tid)
+    if old:
+        row["aliases"]=list(dict.fromkeys(old["aliases"]+row["aliases"]))
+        row["logo"]=row["logo"] or old["logo"]
+    teams[tid]=row
+
+def availability(m,teams,ids,today):
+    try:league=parse_espn(m.get("injuries"),teams,today)
+    except Exception:league={}
+    def one(tid):
+        try:rows=parse_espn(m.get(f"teams/{tid}/injuries"),teams,today,tid).get(tid,[])
+        except Exception:rows=[]
+        merged={}
+        for r in league.get(tid,[])+rows:
+            pid=r["player_id"]
+            if pid not in merged or r["reported"]>=merged[pid]["reported"]:merged[pid]=r
+        return tid,list(merged.values()) or None
+    with ThreadPoolExecutor(max_workers=5) as pool:return dict(pool.map(one,ids))
+
+def settle_pick(p,g,player_rows):
+    if not g or not g.get("scores",{}).get("Full Game"):return "pending"
+    a,h=g["scores"]["Full Game"];category=p["category"];label=p["label"]
+    if category=="Moneylines":
+        winner=g["home_team"] if h>a else g["away_team"] if a>h else "Draw"
+        return "win" if label==winner+" ML" else "loss"
+    if category=="Spreads":
+        try:team,line=label.rsplit(" ",1);line=float(line)
+        except ValueError:return "pending"
+        if team not in (g["home_team"],g["away_team"]):return "pending"
+        value=(h-a if team==g["home_team"] else a-h)+line
+    elif category=="Over / Unders":
+        try:side,line=label.split(" ",1);line=float(line)
+        except ValueError:return "pending"
+        if side not in ("Over","Under"):return "pending"
+        value=(a+h-line)*(1 if side=="Over" else -1)
+    elif category=="Anytime Goal Scorer":
+        if g.get("status") not in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT"):return "pending"
+        name=label.removesuffix(" to score")
+        matches=[r for r in player_rows if r["game_id"]==g["game_id"] and shared.norm(r["player"])==shared.norm(name)]
+        if len(matches)!=1 or matches[0].get("goals") is None:return "pending"
+        return "win" if matches[0]["goals"]>0 else "loss"
+    else:return "pending"
+    return "win" if value>0 else "loss" if value<0 else "push"
+
+def run_league(label,today,now):
+    m=competition_module(label);code=COMPETITIONS[label][0]
+    folder=DEST/code
+    teams=m.directory();games=m.schedule(teams,today)
+    history=[g for g in games if g["scores"] and m.stamp(g["game_datetime_utc"])<now]
+    pending=[g for g in games if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now and g["away_team_id"] in teams and g["home_team_id"] in teams]
+    # Exclude unresolved placeholder identities.
+    pending=[g for g in pending if all(not shared.norm(teams[g[s+"_team_id"]]["name"]).startswith(("tbd","tba","winner","loser","unknown")) for s in ("away","home"))]
+    dates=sorted({g["game_date"] for g in pending})[:2]
+    active=[g for g in pending if g["game_date"] in dates]
+    ids=sorted({g[k] for g in active for k in ("away_team_id","home_team_id")})
+    forecast,validation=m.train(history)
+    rows,coverage=m.player_history(history,teams)
+    players={str(y):m.aggregate_players([r for r in rows if r["game_date"].startswith(str(y))]) for y in (today.year,today.year-1)}
+    rosters=m.roster(teams,ids);reports=availability(m,teams,ids,today)
+    markets,market_status=m.markets(active,teams)
+    projected=[]
+    for g in active:
+        models={p:v for p in m.PERIODS if (v:=forecast(g,p)) is not None}
+        market=markets.get(g["game_id"],{})
+        scorers=m.graph_scorers(g,players[str(today.year)],rosters,reports,{},market)
+        scorer_picks=m.matchup_scorer_picks(g,models.get("Full Game"),scorers,history,rows)
+        picks=[p for p in m.candidates(g,models.get("Full Game"),market.get("Full Game",{}),scorer_picks) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]
+        h2h=[x for x in reversed(history) if {x["away_team_id"],x["home_team_id"]}=={g["away_team_id"],g["home_team_id"]}][:10]
+        projected.append({**g,"league":label,"projections":models,"markets":market,"scorers":scorers,"history":h2h,"picks":picks})
+    archive_path=folder/"archive.json"
+    archived=json.loads(archive_path.read_text()) if archive_path.exists() else {}
+    for g in projected:archived.setdefault(g["game_id"],g)
+    finals={g["game_id"]:g for g in history}
+    for gid,g in archived.items():
+        if gid in finals:
+            g["scores"]=finals[gid]["scores"]
+            for p in g.get("picks",[]):p["grade"]=settle_pick(p,finals[gid],rows)
+    # Keep historical archive bounded without rewriting captured pregame models.
+    cutoff=(today-timedelta(days=120)).isoformat()
+    archived={gid:g for gid,g in archived.items() if g["game_date"]>=cutoff}
+    previous=max((g["game_date"] for g in archived.values() if g.get("scores",{}).get("Full Game")),default=None)
+    meta={"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"injuries":reports,"latest_availability":{},"coverage":{"players":coverage,"markets":market_status,"validation":validation},"model":"independent competition-specific Poisson regulation scoring baseline"}
+    feeds={}
+    for i,name in enumerate(("current","next")):
+        d=dates[i] if i<len(dates) else None
+        feeds[name]={**meta,"slate_date":d,"games":[g for g in projected if g["game_date"]==d]}
+    feeds["previous"]={**meta,"slate_date":previous,"games":[g for g in archived.values() if previous and g["game_date"]==previous and g.get("scores",{}).get("Full Game")]}
+    return code,feeds,archived
+
+def run():
+    from dotenv import load_dotenv
+    load_dotenv(ROOT/".env")
+    now=datetime.now(shared.CT);today=now.date()
+    status={}
+    # Sequential league updates keep the shared sportsbook quota bounded.
+    for label in COMPETITIONS:
+        try:
+            code,feeds,archive=run_league(label,today,now)
+            folder=DEST/code
+            for name,feed in feeds.items():
+                assert len({g["game_id"] for g in feed["games"]})==len(feed["games"])
+                for g in feed["games"]:
+                    for m in g.get("projections",{}).values():
+                        assert abs(sum(m[k] for k in ("home_win_probability","away_win_probability","draw_probability"))-1)<.00001
+                json.dumps(feed,allow_nan=False)
+            for name,feed in feeds.items():shared.write(folder/name/"slate.json",feed)
+            shared.write(folder/"archive.json",archive)
+            status[label]={"code":code,"status":"ok","games":{k:len(v["games"]) for k,v in feeds.items()}}
+        except Exception as exc:
+            status[label]={"code":COMPETITIONS[label][0],"status":"unavailable","error":type(exc).__name__}
+            print(label,"update failed:",type(exc).__name__,flush=True)
+    if not any(v["status"]=="ok" for v in status.values()):raise RuntimeError("All international soccer league updates failed")
+    shared.write(DEST/"index.json",{"generated_at":now.isoformat(),"leagues":status})
+    print(json.dumps(status),flush=True)
+
+if __name__=="__main__":run()
