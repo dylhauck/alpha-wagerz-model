@@ -16,10 +16,48 @@ from providers.mls import update as u
 LEAGUES={"eng.1":39,"esp.1":140,"ger.1":78,"ita.1":135,"fra.1":61,
          "uefa.champions":2,"mex.1":262,"fifa.world":1}
 
+# Explicit club aliases observed across the two schedule/statistics providers.
+CLUB_ALIASES=(
+    ("Inter Milano","Inter Milan","Internazionale"),
+    ("Bodoe/Glimt","Bodo/Glimt","Bodø/Glimt"),
+    ("Fenerbahce Istanbul","Fenerbahce"),
+    ("Racing Club De Lens","RC Lens","Lens"),
+    ("Lille OSC","LOSC Lille","Lille"),
+    ("Como 1907","Como"),
+    ("Real Betis Seville","Real Betis"),
+    ("SK Slovan Bratislava","Slovan Bratislava"),
+    ("Athletic Bilbao","Athletic Club"),
+    ("Hamburger SV","Hamburg","Hamburger Sport-Verein"),
+    ("Udinese Calcio","Udinese"),
+    ("Frosinone Calcio","Frosinone"),
+    ("Olympique Lyonnais","Lyon"),
+    ("Olympique Marseille","Olympique de Marseille","Marseille"),
+    ("AS Monaco","Monaco"),
+    ("AC Milan","Milan"),
+    ("SSC Napoli","Napoli"),
+    ("AS Roma","Roma"),
+    ("SS Lazio","Lazio"),
+    ("Juventus FC","Juventus"),
+    ("Atalanta BC","Atalanta"),
+    ("ACF Fiorentina","Fiorentina"),
+    ("Bologna FC","Bologna"),
+    ("Torino FC","Torino"),
+    ("Genoa CFC","Genoa"),
+    ("Parma Calcio","Parma"),
+    ("Hellas Verona","Verona"),
+    ("Cagliari Calcio","Cagliari"),
+    ("US Lecce","Lecce"),
+    ("FC St. Pauli","St. Pauli"),
+    ("Borussia Monchengladbach","Borussia Mönchengladbach","Gladbach"),
+    ("FSV Mainz 05","Mainz","Mainz 05"),
+)
+ALIAS_KEYS=[{u.norm(n) for n in group} for group in CLUB_ALIASES]
+
 def team_keys(name):
     raw=str(name or "").strip()
     cleaned=re.sub(r"^(?:FC|CF|SC|AC|AS|RC|CD)\s+|\s+(?:FC|CF|SC|AC|AS|RC|CD)$","",raw,flags=re.I)
-    return u.team_keys(raw)|u.team_keys(cleaned)
+    keys=u.team_keys(raw)|u.team_keys(cleaned)
+    return keys | set().union(*(group for group in ALIAS_KEYS if keys & group))
 
 def source_team_matches(teams,source_teams):
     aliases=defaultdict(set)

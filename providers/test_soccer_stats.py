@@ -95,3 +95,14 @@ class SoccerStatsTests(unittest.TestCase):
             self.assertEqual(len(rows),2)
             self.assertEqual(coverage["matches_with_players"],2)
             self.assertEqual(len(coverage["errors"]),1)
+
+    def test_observed_cross_provider_club_aliases(self):
+        from providers.soccer_stats import source_team_matches
+        pairs=[("Inter Milano","Internazionale"),("Bodoe/Glimt","Bodo/Glimt"),
+               ("Fenerbahce Istanbul","Fenerbahce"),("Racing Club De Lens","Lens"),
+               ("Lille OSC","Lille"),("Como 1907","Como"),("Real Betis Seville","Real Betis"),
+               ("SK Slovan Bratislava","Slovan Bratislava"),("Athletic Bilbao","Athletic Club"),
+               ("Hamburger SV","Hamburg"),("Udinese Calcio","Udinese"),("Frosinone Calcio","Frosinone")]
+        teams={str(i):{"name":a} for i,(a,b) in enumerate(pairs)}
+        source={"s"+str(i):{"name":b} for i,(a,b) in enumerate(pairs)}
+        self.assertEqual(source_team_matches(teams,source),{"s"+str(i):str(i) for i in range(len(pairs))})

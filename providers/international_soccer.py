@@ -422,7 +422,8 @@ def run_league(label,today,now):
     # them, without claiming a live or final status that was not observed.
     known={g["game_id"] for g in games}
     for gid,g in archived.items():
-        if gid not in known and g["game_date"]==today.isoformat() and all(g[k] in teams for k in ("away_team_id","home_team_id")):
+        same_fixture=any(v["game_date"]==g["game_date"] and v["away_team_id"]==g["away_team_id"] and v["home_team_id"]==g["home_team_id"] for v in games)
+        if gid not in known and not same_fixture and g["game_date"]==today.isoformat() and all(g[k] in teams for k in ("away_team_id","home_team_id")):
             games.append({**g,"state":"unknown","status":"STATUS_UNCONFIRMED","scores":{}})
     history=[g for g in games if g.get("state")=="post" and g["scores"] and m.stamp(g["game_datetime_utc"])<now]
     eligible=[g for g in games if all(g[k] in teams for k in ("away_team_id","home_team_id"))
@@ -456,25 +457,29 @@ def run_league(label,today,now):
         coverage["domestic_graph_matches"]=len(extra_games)
     projected=[]
     for g in active:
-        if g not in pregame:
-            saved=archived.get(g["game_id"])
-            projected.append({**(saved or {"projections":{},"markets":{},"scorers":[],"history":pp.head_to_head(g,history),"picks":[],"player_details":[]}),
-                              **g,"league":label})
-            continue
+        is_pregame=g in pregame
+        saved=archived.get(g["game_id"],{}) if not is_pregame else {}
+        # Retain captured pregame bets and prices. Refresh the informational
+        # graph for every slate game using ONLY matches before its matchday.
         models={p:v for p in m.PERIODS if (v:=forecast(g,p)) is not None}
-        market=markets.get(g["game_id"],{})
-        scorers=m.graph_scorers(g,current_regulation,rosters,reports,{},market)
-        scorer_picks=m.matchup_scorer_picks(g,models.get("Full Game"),scorers,history,regulation,require_odds=False,lookback_days=365)
+        if not is_pregame and saved.get("projections"):models=saved["projections"]
+        market=markets.get(g["game_id"],{}) if is_pregame else saved.get("markets",{})
+        prior_rows=[r for r in regulation if r["game_date"]<g["game_date"]]
+        prior_players=m.aggregate_players([r for r in prior_rows if r["game_date"]>=cutoff])
+        # Do not retroactively apply newly reported availability to a past graph.
+        game_reports=reports if is_pregame else {}
+        scorers=m.graph_scorers(g,prior_players,rosters,game_reports,{},market)
+        scorer_picks=m.matchup_scorer_picks(g,models.get("Full Game"),scorers,training_history if not is_pregame else history,prior_rows,require_odds=False,lookback_days=365) if is_pregame else []
         # Use actual pregame appearance samples. For a sparse club, domestic
         # results supplement the graph; never change its published pick model.
         graph_cutoff=(m.stamp(g["game_datetime_utc"]).date()-timedelta(days=365)).isoformat()
         observed=[r for r in graph_rows if graph_cutoff<=r["game_date"]<g["game_date"]]
         graph_players=m.aggregate_players(observed)
-        graph_scorers=m.graph_scorers(g,graph_players,rosters,reports,{},market)
+        graph_scorers=m.graph_scorers(g,graph_players,rosters,game_reports,{},market)
         # Three observed games may be displayed as a provisional historical
         # estimate for a team with no five-appearance players, not a betting pick.
         present={r["team_id"] for r in graph_scorers}
-        graph_scorers+= [r for r in m.graph_scorers(g,graph_players,rosters,reports,{},market,minimum_samples=3)
+        graph_scorers+= [r for r in m.graph_scorers(g,graph_players,rosters,game_reports,{},market,minimum_samples=3)
                          if r["team_id"] not in present]
         graph_models=m.matchup_scorer_picks(g,models.get("Full Game"),graph_scorers,graph_history,observed,require_odds=False,minimum_samples=5,lookback_days=365)
         graph_by={(r["team_id"],r["player_id"]):r for r in graph_models}
@@ -484,10 +489,15 @@ def run_league(label,today,now):
             r["graph_samples"]=estimate["model_samples"] if estimate else r["goals_samples"]
             r["graph_basis"]="matchup" if estimate else "historical"
             r["graph_scope"]="club competitions" if code=="uefa.champions" and any(x["game_id"].startswith("espn-domestic-") for x in observed if x["team_id"]==r["team_id"] and x["player_id"]==r["player_id"]) else "competition"
-        game_profiles=pp.player_game_data(g,current_regulation,rosters,reports,{},market,regulation,scorers,scorer_picks,m.norm)
-        picks=[p for p in m.candidates(g,models.get("Full Game"),market.get("Full Game",{}),scorer_picks) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]+pp.prop_candidates(g,game_profiles)
+        game_profiles=pp.player_game_data(g,prior_players,rosters,game_reports,{},market,prior_rows,scorers,scorer_picks,m.norm)
+        picks=([p for p in m.candidates(g,models.get("Full Game"),market.get("Full Game",{}),scorer_picks) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]+pp.prop_candidates(g,game_profiles)) if is_pregame else saved.get("picks",[])
+        if not is_pregame:
+            # Never create retrospective betting recommendations or overwrite
+            # an archived price. Keep an existing graph if coverage regresses.
+            covered={r["team_id"] for r in graph_scorers}
+            graph_scorers += [r for r in saved.get("scorers",[]) if r["team_id"] not in covered]
         h2h=pp.head_to_head(g,history)
-        projected.append({**g,"league":label,"projections":models,"markets":market,"scorers":graph_scorers,"history":h2h,"picks":picks,"player_details":game_profiles})
+        projected.append({**g,"league":label,"projections":models if is_pregame else saved.get("projections",{}),"markets":market,"scorers":graph_scorers,"history":h2h,"picks":picks,"player_details":game_profiles or saved.get("player_details",[])})
     for g in projected:
         if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now:archived.setdefault(g["game_id"],g)
     ticket_path=folder/"tickets.json"
