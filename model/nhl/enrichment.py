@@ -133,24 +133,30 @@ def build_nhl_matchup_history(slates):
     today = datetime.now(ZoneInfo("America/Chicago")).date()
     year = today.year if today.month >= 7 else today.year - 1
     seasons = [f"{y}{y+1}" for y in (year, year-1, year-2)]
-    # One club per pair is sufficient; reuse schedules across matchups.
-    clubs = {pair[0] for pair in pairs}
+    # Current-season schedules for both clubs supply recent form; older seasons need only one club per pair.
+    clubs = {team for pair in pairs for team in pair}
+    head_to_head_clubs = {pair[0] for pair in pairs}
     completed = {}
+    recent_results = {}
     with ThreadPoolExecutor(max_workers=8) as pool:
         jobs = {pool.submit(fetch, f"club-schedule-season/{club}/{season}"): (club, season)
-                for club in clubs for season in seasons}
+                for club in clubs for season in seasons if season == seasons[0] or club in head_to_head_clubs}
         for job in as_completed(jobs):
             try:
                 for g in job.result().get("games", []):
                     pair = tuple(sorted(((g.get("awayTeam") or {}).get("abbrev", ""),
                                          (g.get("homeTeam") or {}).get("abbrev", ""))))
-                    if pair not in pairs or g.get("gameState") not in ("FINAL", "OFF"):
+                    if g.get("gameState") not in ("FINAL", "OFF"):
                         continue
                     if g.get("gameType") not in (2, 3) or not g.get("id") or not g.get("gameDate"):
                         continue
                     if g["gameDate"] >= today.isoformat():
                         continue
-                    completed[str(g["id"])] = (pair, g["gameDate"])
+                    a,h=g.get("awayTeam") or {},g.get("homeTeam") or {}
+                    if a.get("abbrev") and h.get("abbrev") and all(isinstance(t.get("score"),int) and t["score"]>=0 for t in (a,h)):
+                        recent_results[str(g["id"])]={"game_id":g["id"],"date":g["gameDate"],"away":a["abbrev"],"home":h["abbrev"],"away_score":a["score"],"home_score":h["score"]}
+                    if pair in pairs:
+                        completed[str(g["id"])] = (pair, g["gameDate"])
             except Exception as exc:
                 print(f"NHL matchup schedule {jobs[job]} unavailable: {exc}", flush=True)
     cache_dir = DATA / "boxscore_cache"
@@ -237,7 +243,8 @@ def build_nhl_matchup_history(slates):
                                  "shots_per_game": round(totals["shots"]/n, 2)})
                 rows.sort(key=lambda p: (p["points"], p["shots"]), reverse=True)
                 windows[key] = rows
-            output.append({"game_id": game["game_id"], "players": windows["three"], "seasons": windows})
+            recent_form={team:sorted((r for r in recent_results.values() if team in (r["away"],r["home"]) and r["date"]<game["date"]),key=lambda r:(r["date"],r["game_id"]),reverse=True)[:5] for team in (away,home)}
+            output.append({"game_id": game["game_id"], "players": windows["three"], "seasons": windows, "recent_form":recent_form})
         save(subdir, "matchup_history.json", {"games": output})
         print(f"NHL {subdir or 'current'} matchup history: {sum(bool(g['players']) for g in output)}/{len(output)} games populated", flush=True)
 

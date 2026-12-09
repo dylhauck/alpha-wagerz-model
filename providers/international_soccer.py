@@ -10,6 +10,7 @@ import sys
 from providers.mls import update as shared
 from providers.mls import player_props as pp
 from providers.mls.availability import parse_espn
+from providers.soccer_projection_history import champions_history, regulation_periods, display_projections
 
 ROOT=Path(__file__).resolve().parents[1]
 DEST=ROOT.parent/"alpha-wagerz-web/public/data/international/soccer"
@@ -427,8 +428,9 @@ def odds_direct_markets(m,games):
                     target=parts.setdefault(period,{})
                     if kind in ("scorers","player_props"):target.setdefault(kind,[]).extend(value)
                     else:target.setdefault(kind,value)
-        result[gid]=parts
-    return result,{"status":"ok" if any(result.values()) else "no_verified_markets","matched":len(result),"requested":len(ids),"books":books}
+        result[gid]={period:{k:v for k,v in values.items() if v} for period,values in parts.items() if any(values.values())}
+    quoted=sum(bool(v) for v in result.values())
+    return result,{"status":"ok" if quoted else "no_verified_markets","matched":len(result),"with_quotes":quoted,"requested":len(ids),"books":books}
 
 def reconcile_today(m,code,games,teams,today,now):
     """Supplement Odds-API fixtures with the independently verified daily scoreboard."""
@@ -512,9 +514,8 @@ def run_league(label,today,now):
               and all(not shared.norm(teams[g[side+"_team_id"]]["name"]).startswith(("tbd","tba","winner","loser","unknown")) for side in ("away","home"))]
     dates,active=select_slates(eligible,today,now,m.stamp)
     pregame=[g for g in active if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now]
-    training_history=[g for g in history if g["game_date"]<today.isoformat()]
+    training_history=[{**g,"scores":regulation_periods(g["scores"])} for g in history if g["game_date"]<today.isoformat()]
     ids=sorted({g[k] for g in active for k in ("away_team_id","home_team_id")})
-    forecast,validation=m.train(training_history)
     if fallback:
         from providers.soccer_stats import enrich,enrich_espn
         if os.getenv("SOCCER_STATS_API_KEY","").strip():
@@ -524,6 +525,11 @@ def run_league(label,today,now):
     else:
         rows,coverage=m.player_history(history,teams)
         rosters=m.roster(teams,ids);reports=availability(m,teams,ids,today)
+    scoring_coverage={"training_matches":len(training_history)}
+    if code=="uefa.champions" and fallback:
+        training_history,scoring_coverage=champions_history(m,training_history,teams,today)
+    forecast,validation=m.train(training_history)
+    print(label,"scoring coverage:",scoring_coverage,"validation:",validation,flush=True)
     players={str(y):m.aggregate_players([r for r in rows if r["game_date"].startswith(str(y))]) for y in (today.year,today.year-1)}
     markets,market_status=odds_direct_markets(m,[g for g in pregame if g["game_id"].startswith("odds-")]) if fallback else m.markets(pregame,teams)
     regulation=pp.regulation_rows(history,rows)
@@ -548,8 +554,7 @@ def run_league(label,today,now):
         saved=archived.get(g["game_id"],{}) if not is_pregame else {}
         # Retain captured pregame bets and prices. Refresh the informational
         # graph for every slate game using ONLY matches before its matchday.
-        models={p:v for p in m.PERIODS if (v:=forecast(g,p)) is not None}
-        if not is_pregame and saved.get("projections"):models=saved["projections"]
+        models,projection_basis=display_projections(forecast,g,saved,is_pregame,m.PERIODS)
         market=markets.get(g["game_id"],{}) if is_pregame else saved.get("markets",{})
         prior_rows=[r for r in regulation if r["game_date"]<g["game_date"]]
         prior_players=m.aggregate_players([r for r in prior_rows if r["game_date"]>=cutoff])
@@ -616,7 +621,7 @@ def run_league(label,today,now):
         pool.update({(p["team_id"],p["player_id"]):p for p in (game_profiles or saved.get("player_details",[]))})
         display_profiles=pp.display_player_props(g,list(pool.values()),observed,display_market,graph_scorers,m.norm)
         display_profiles=display_opponent_stats(g,display_profiles,display_rows)
-        projected.append({**g,"league":label,"projections":models if is_pregame else saved.get("projections",{}),"markets":market,"scorers":graph_scorers,"history":h2h,"recent_form":recent_form,"picks":picks,"player_details":display_profiles,"player_market_snapshot":display_market})
+        projected.append({**g,"league":label,"projections":models,"projection_basis":projection_basis,"markets":market,"scorers":graph_scorers,"history":h2h,"recent_form":recent_form,"picks":picks,"player_details":display_profiles,"player_market_snapshot":display_market})
     for g in projected:
         if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now:
             captured=archived.get(g["game_id"])
@@ -626,6 +631,8 @@ def run_league(label,today,now):
             before_first=all(x["state"]=="pre" and m.stamp(x["game_datetime_utc"])>now for x in same_day)
             if captured is None or (before_first and g.get("picks")):
                 archived[g["game_id"]]=g
+            elif not captured.get("picks") and not captured.get("projections") and g.get("projections"):
+                archived[g["game_id"]]={**g,"markets":g.get("markets") or captured.get("markets",{})}
             captured=archived[g["game_id"]]
             snapshot=g.get("player_market_snapshot",{})
             if any(snapshot.get("Full Game",{}).get(k) for k in ("scorers","player_props")):
@@ -642,7 +649,7 @@ def run_league(label,today,now):
     cutoff=(today-timedelta(days=120)).isoformat()
     archived={gid:g for gid,g in archived.items() if g["game_date"]>=cutoff}
     previous=max((g["game_date"] for g in archived.values() if g["game_date"]<today.isoformat() and g.get("scores",{}).get("Full Game")),default=None)
-    meta={"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"player_profiles":profiles,"injuries":reports,"latest_availability":{},"coverage":{"schedule_source":"Odds-API.io" if fallback else "ESPN","players":coverage,"markets":market_status,"validation":validation},"model":"independent competition-specific Poisson regulation scoring baseline"}
+    meta={"generated_at":now.isoformat(),"schedule_status":"ok","league":label,"teams":list(teams.values()),"current_season":today.year,"team_seasons":{str(y):m.team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":players,"player_profiles":profiles,"injuries":reports,"latest_availability":{},"coverage":{"schedule_source":"Odds-API.io" if fallback else "ESPN","players":coverage,"markets":market_status,"validation":validation,"scoring_history":scoring_coverage},"model":"independent competition-specific Poisson regulation scoring baseline"}
     feeds={}
     for i,name in enumerate(("current","next")):
         d=dates[i] if i<len(dates) else None

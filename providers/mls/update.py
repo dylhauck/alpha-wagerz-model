@@ -582,13 +582,14 @@ def run():
         for g in slate:
             projections={p:m for p in PERIODS if (m:=forecast(g,p)) is not None}; market=odds.get(g["game_id"],{})
             scorers=graph_scorers(g,current_regulation,rosters,reports,latest_reports,market)
-            h2h=pp.head_to_head(g,history)
+            from providers.soccer_stats import display_history
+            h2h,recent_form=display_history(g,history)
             # Scorer selections use a distinct matchup-adjusted baseline; other player props stay disabled.
             scorer_picks=matchup_scorer_picks(g,projections.get("Full Game"),scorers,history,regulation,require_odds=False)
             game_profiles=pp.player_game_data(g,player_seasons[str(today.year)],rosters,reports,latest_reports,market,regulation,scorers,scorer_picks,norm)
             picks=candidates(g,projections.get("Full Game"),market.get("Full Game",{}),scorer_picks)+pp.prop_candidates(g,game_profiles)
             game_profiles=pp.display_player_props(g,game_profiles,regulation,market,scorers,norm)
-            out.append({**g,"projections":projections,"markets":market,"scorers":sorted(scorers,key=lambda x:-x["probability"]),"history":h2h,"picks":picks,"player_details":game_profiles})
+            out.append({**g,"projections":projections,"markets":market,"scorers":sorted(scorers,key=lambda x:-x["probability"]),"history":h2h,"recent_form":recent_form,"picks":picks,"player_details":game_profiles})
         payload={"generated_at":generated,"slate_date":dates[idx] if idx<len(dates) else None,"schedule_status":"ok","games":out,"teams":list(teams.values()),"team_seasons":{str(y):team_stats(history,teams,y) for y in (today.year,today.year-1)},"player_seasons":player_seasons,"player_profiles":profiles,"current_season":today.year,"injuries":reports,"latest_availability":latest_reports,"availability_report":injury_coverage["official"],"coverage":{"injuries":injury_coverage,"rosters":{tid:len(pids) for tid,pids in rosters.items()},"players":coverage,"markets":market_status,"validation":validation},"model":"independent Poisson regulation goals; chronological baseline; uncalibrated"}
         for folder in ([OUT,WEB] if WEB.parent.parent.exists() else [OUT]):
             write(folder/("next" if idx else "")/"slate.json",payload)

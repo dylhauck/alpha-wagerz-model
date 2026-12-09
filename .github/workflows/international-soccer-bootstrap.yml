@@ -11,6 +11,8 @@ on:
     paths:
       - '.github/workflows/international-soccer-bootstrap.yml'
       - 'providers/international_soccer.py'
+      - 'providers/soccer_projection_history.py'
+      - 'providers/test_soccer_projection_history.py'
 permissions:
   contents: read
 concurrency:
@@ -49,7 +51,7 @@ jobs:
       - name: Test and refresh international soccer only
         working-directory: alpha-wagerz-model
         run: |
-          python -m unittest -v providers.test_international_soccer providers.mls.test_player_props providers.test_soccer_stats
+          python -m unittest -v providers.test_international_soccer providers.test_soccer_projection_history providers.mls.test_player_props providers.test_soccer_stats
           python -u -m providers.international_soccer
           python -m providers.validate_international_soccer
       - name: Publish validated soccer feeds
