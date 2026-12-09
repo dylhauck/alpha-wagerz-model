@@ -1,0 +1,25 @@
+name: Soccer Regression Tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'providers/mls/**'
+      - 'providers/international_soccer.py'
+      - 'providers/soccer_stats.py'
+      - 'providers/test_soccer_stats.py'
+      - 'providers/test_international_soccer.py'
+      - '.github/workflows/soccer-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  soccer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests python-dotenv
+      - run: python -m unittest -v providers.mls.test_update providers.mls.test_player_props providers.test_international_soccer providers.test_soccer_stats

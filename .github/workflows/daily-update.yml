@@ -462,8 +462,10 @@ jobs:
       - name: Run International Soccer regression tests and live pipeline
         if: matrix.sport == 'international-soccer'
         working-directory: alpha-wagerz-model
+        env:
+          SOCCER_STATS_API_KEY: ${{ secrets.SOCCER_STATS_API_KEY }}
         run: |
-          python -m unittest -v providers.test_international_soccer providers.mls.test_player_props
+          python -m unittest -v providers.test_international_soccer providers.mls.test_player_props providers.test_soccer_stats
           python -u -m providers.international_soccer
           python -m providers.validate_international_soccer
 

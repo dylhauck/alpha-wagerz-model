@@ -1,0 +1,183 @@
+"""Optional licensed API-Football player enrichment for Odds-API.io schedules.
+
+Odds-API.io supplies fixtures, results and odds, not historical player box
+scores. Keep its event IDs and join statistics only on unambiguous team,
+kickoff and regulation-score identities. No credentials are committed.
+"""
+from collections import defaultdict
+from datetime import datetime, timezone, timedelta
+import json
+import os
+import time
+import re
+import requests
+from providers.mls import update as u
+
+LEAGUES={"eng.1":39,"esp.1":140,"ger.1":78,"ita.1":135,"fra.1":61,
+         "uefa.champions":2,"mex.1":262,"fifa.world":1}
+
+def team_keys(name):
+    raw=str(name or "").strip()
+    cleaned=re.sub(r"^(?:FC|CF|SC|AC|AS|RC|CD)\s+|\s+(?:FC|CF|SC|AC|AS|RC|CD)$","",raw,flags=re.I)
+    return u.team_keys(raw)|u.team_keys(cleaned)
+
+def source_team_matches(teams,source_teams):
+    aliases=defaultdict(set)
+    for tid,t in teams.items():
+        for name in [t["name"],*t.get("aliases",[])]:
+            for key in team_keys(name):aliases[key].add(tid)
+    result={}
+    for sid,t in source_teams.items():
+        candidates=set().union(*(aliases[k] for k in team_keys(t.get("name"))))
+        if len(candidates)==1:result[sid]=next(iter(candidates))
+    # A source competition should never contain two different IDs for one club.
+    counts=defaultdict(list)
+    for sid,tid in result.items():counts[tid].append(sid)
+    return {sid:tid for sid,tid in result.items() if len(counts[tid])==1}
+
+def fixture_matches(games,fixtures,crosswalk):
+    by_pair=defaultdict(list)
+    for f in fixtures:
+        fixture=f.get("fixture") or {};teams=f.get("teams") or {}
+        away=str((teams.get("away") or {}).get("id") or "")
+        home=str((teams.get("home") or {}).get("id") or "")
+        if away not in crosswalk or home not in crosswalk or not fixture.get("id"):continue
+        try:dt=u.stamp(fixture["date"])
+        except (KeyError,ValueError,TypeError):continue
+        by_pair[crosswalk[away],crosswalk[home]].append((dt,f))
+    out={}
+    for g in games:
+        try:dt=u.stamp(g["game_datetime_utc"])
+        except (KeyError,ValueError,TypeError):continue
+        candidates=[]
+        for other,f in by_pair[g["away_team_id"],g["home_team_id"]]:
+            if abs((other-dt).total_seconds())>3600:continue
+            if g.get("scores"):
+                if (f.get("fixture",{}).get("status") or {}).get("short")!="FT":continue
+                full=(f.get("score") or {}).get("fulltime") or {}
+                if [full.get("away"),full.get("home")]!=g["scores"].get("Full Game"):continue
+            candidates.append(f)
+        if len(candidates)==1:out[g["game_id"]]=candidates[0]
+    counts=defaultdict(int)
+    for f in out.values():counts[f["fixture"]["id"]]+=1
+    return {gid:f for gid,f in out.items() if counts[f["fixture"]["id"]]==1}
+
+def position(value):
+    return {"Goalkeeper":"G","Defender":"D","Midfielder":"M","Attacker":"F"}.get(value,value)
+
+def player_rows(payload,g,teams,crosswalk):
+    result=[]
+    for side in payload:
+        tid=crosswalk.get(str((side.get("team") or {}).get("id") or ""))
+        if tid not in (g["away_team_id"],g["home_team_id"]):continue
+        opp=g["home_team_id"] if tid==g["away_team_id"] else g["away_team_id"]
+        for entry in side.get("players",[]):
+            p=entry.get("player") or {};stats=entry.get("statistics") or []
+            if not p.get("id") or not p.get("name") or len(stats)!=1:continue
+            s=stats[0];info=s.get("games") or {}
+            minutes=u.number(info.get("minutes"))
+            if minutes is None or minutes<=0:continue
+            goals=s.get("goals") or {};shots=s.get("shots") or {};cards=s.get("cards") or {}
+            values={"goals":goals.get("total"),"assists":goals.get("assists"),"shots":shots.get("total"),
+                    "shots_on_target":shots.get("on"),"minutes":minutes,"saves":goals.get("saves"),
+                    "yellow_cards":cards.get("yellow"),"red_cards":cards.get("red")}
+            # Null is missing, not zero. In particular goalkeeper-only fields
+            # and provider-specific omissions must not become fabricated counts.
+            row={k:u.number(v) for k,v in values.items()}
+            result.append({**row,"player_id":"af-"+str(p["id"]),"player":p["name"],"team_id":tid,"team":teams[tid]["abbr"],
+                           "opponent_id":opp,"position":position(info.get("position")),"game_id":g["game_id"],
+                           "game_date":g["game_date"],"starts":int(info.get("substitute") is False)})
+    return result
+
+class Client:
+    def __init__(self,key,cache,max_requests):
+        self.key=key;self.cache=cache;self.max_requests=max_requests;self.calls=0;self.errors=[]
+    def get(self,endpoint,params,cache_key=None,ttl=0):
+        path=self.cache/(cache_key+".json") if cache_key else None
+        if path and path.exists():
+            try:
+                if ttl<0 or time.time()-path.stat().st_mtime<ttl:
+                    data=json.loads(path.read_text())
+                    if isinstance(data,list):return data
+            except (OSError,ValueError):pass
+        if self.calls>=self.max_requests:return None
+        self.calls+=1
+        try:
+            response=requests.get("https://v3.football.api-sports.io/"+endpoint,params=params,
+                                  headers={"x-apisports-key":self.key,"Accept":"application/json"},timeout=(5,20))
+            response.raise_for_status()
+            data=response.json()
+            if data.get("errors") or not isinstance(data.get("response"),list):
+                raise ValueError("Provider returned error or invalid response")
+            if (data.get("paging") or {}).get("total",1)>1:
+                raise ValueError("Unretrieved provider pages")
+            result=data["response"]
+            if path and result:u.write(path,result)
+            return result
+        except (requests.RequestException,ValueError,TypeError,KeyError) as exc:
+            self.errors.append(type(exc).__name__)
+            return None
+
+def enrich(code,history,active,teams,cache,today):
+    key=os.getenv("SOCCER_STATS_API_KEY","").strip()
+    ids={g[k] for g in active for k in ("away_team_id","home_team_id")}
+    unavailable=([],{},dict.fromkeys(ids),{"matches_with_players":0,"historical_matches":len(history),"status":"stats_provider_not_configured"})
+    if not key or code not in LEAGUES:return unavailable
+    limit=max(0,min(250,int(os.getenv("SOCCER_STATS_REQUESTS_PER_LEAGUE","40"))))
+    c=Client(key,cache/"api-football",limit)
+    fixtures={}
+    # European seasons straddle calendar years. Include both starts and
+    # the prior season; dated source fixture matching prevents leakage.
+    years=sorted({today.year-2,today.year-1,today.year})
+    for year in years:
+        batch=c.get("fixtures",{"league":LEAGUES[code],"season":year},"fixtures-"+str(year),ttl=86400)
+        for f in batch or []:
+            if (f.get("league") or {}).get("id")==LEAGUES[code] and (f.get("fixture") or {}).get("id"):
+                fixtures[f["fixture"]["id"]]=f
+    source_teams={}
+    for f in fixtures.values():
+        for side in ("home","away"):
+            t=(f.get("teams") or {}).get(side) or {}
+            if t.get("id") and t.get("name"):source_teams[str(t["id"])]=t
+    crosswalk=source_team_matches(teams,source_teams)
+    # Reconcile using the authoritative fixture ID, not just a player name.
+    matched=fixture_matches(history+active,list(fixtures.values()),crosswalk)
+    rosters={};reports=dict.fromkeys(ids)
+    for sid,tid in crosswalk.items():
+        logo=source_teams[sid].get("logo")
+        if logo and not teams[tid].get("logo"):teams[tid]["logo"]=logo
+        if tid not in ids:continue
+        result=c.get("players/squads",{"team":sid})
+        if result is None:continue
+        entries=[r for r in result if str((r.get("team") or {}).get("id"))==sid]
+        if len(entries)==1:
+            rosters[tid]={"af-"+str(p["id"]) for p in entries[0].get("players",[]) if p.get("id")}
+    for g in active:
+        f=matched.get(g["game_id"])
+        if not f:continue
+        fid=f["fixture"]["id"]
+        result=c.get("injuries",{"fixture":fid})
+        if result is None:continue
+        for r in result:
+            tid=crosswalk.get(str((r.get("team") or {}).get("id") or ""))
+            p=r.get("player") or {}
+            if tid not in (g["away_team_id"],g["home_team_id"]) or not p.get("id") or not p.get("name"):continue
+            status=p.get("type")
+            if not status:continue
+            if reports.get(tid) is None:reports[tid]=[]
+            reports[tid].append({"player_id":"af-"+str(p["id"]),"player":p["name"],"status":status,
+                                 "detail":p.get("reason"),"reported":today.isoformat(),"source":"API-Football fixture injury report"})
+    # Cache completed player box scores. Prioritize active teams on the
+    # current slate, then newest matches to fill coverage incrementally.
+    rows=[];loaded=set();queue=sorted(history,key=lambda g:(bool({g["away_team_id"],g["home_team_id"]}&ids),g["game_date"],g["game_id"]),reverse=True)
+    for g in queue:
+        f=matched.get(g["game_id"])
+        if not f:continue
+        fid=f["fixture"]["id"]
+        data=c.get("fixtures/players",{"fixture":fid},"players-"+str(fid),ttl=-1)
+        if data is None:continue
+        result=player_rows(data,g,teams,crosswalk)
+        if result:rows.extend(result);loaded.add(g["game_id"])
+    return rows,rosters,reports,{"matches_with_players":len(loaded),"historical_matches":len(history),"matched_fixtures":len(matched),
+                                 "status":"ok" if loaded else "no_verified_player_data","source":"API-Football",
+                                 "requests":c.calls,"errors":c.errors[:10],"roster_teams":len(rosters)}

@@ -552,11 +552,12 @@ def run():
     rosters=roster(teams,ids);reports,latest_reports,injury_coverage=load_availability(teams,ids,today,get); odds,market_status=markets(active,teams)
     regulation=pp.regulation_rows(history,rows)
     profiles=pp.recent_profiles(regulation)
+    current_regulation=aggregate_players([r for r in regulation if r["game_date"].startswith(str(today.year))])
     for idx,slate in enumerate(slates):
         out=[]
         for g in slate:
             projections={p:m for p in PERIODS if (m:=forecast(g,p)) is not None}; market=odds.get(g["game_id"],{})
-            scorers=graph_scorers(g,player_seasons[str(today.year)],rosters,reports,latest_reports,market)
+            scorers=graph_scorers(g,current_regulation,rosters,reports,latest_reports,market)
             h2h=pp.head_to_head(g,history)
             # Scorer selections use a distinct matchup-adjusted baseline; other player props stay disabled.
             scorer_picks=matchup_scorer_picks(g,projections.get("Full Game"),scorers,history,regulation,require_odds=False)

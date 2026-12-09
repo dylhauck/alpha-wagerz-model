@@ -258,12 +258,18 @@ def odds_schedule(m,label,teams,today):
     if not slugs:raise RuntimeError("No verified odds league for "+label)
     games={}
     now=datetime.now(timezone.utc)
-    def team(name):
-        # Stable provider-local identity, no guessed ESPN identity or logo.
+    provider_ids={}
+    def team(name,provider_id=None):
+        # Retain the established name-hash ID and consolidate verified aliases
+        # by the provider participant ID when supplied.
+        if provider_id is not None and str(provider_id) in provider_ids:
+            tid=provider_ids[str(provider_id)]
+            if name not in teams[tid]["aliases"]:teams[tid]["aliases"].append(name)
+            return tid
         aliases=[tid for tid,t in teams.items() if shared.norm(name) in {shared.norm(v) for v in [t["name"],*t["aliases"]]}]
-        if len(aliases)==1:return aliases[0]
-        tid="odds-"+hashlib.sha256(shared.norm(name).encode()).hexdigest()[:20]
+        tid=aliases[0] if len(aliases)==1 else "odds-"+hashlib.sha256(shared.norm(name).encode()).hexdigest()[:20]
         teams.setdefault(tid,{"id":tid,"name":name,"abbr":name,"logo":"","aliases":[name]})
+        if provider_id is not None:provider_ids[str(provider_id)]=tid
         return tid
     def parse(e,slug,finished):
         if not isinstance(e,dict):return
@@ -275,7 +281,7 @@ def odds_schedule(m,label,teams,today):
         status=e.get("status")
         if finished and (status not in ("settled","finished") or dt>=now):return
         if not finished and (status!="pending" or dt<=now):return
-        ai,hi=team(a),team(h)
+        ai,hi=team(a,e.get("awayId")),team(h,e.get("homeId"))
         scores={}
         if finished:
             # Explicit regulation period only: never mistake extra time for 90 minutes.
@@ -356,17 +362,22 @@ def run_league(label,today,now):
     active=[g for g in pending if g["game_date"] in dates]
     ids=sorted({g[k] for g in active for k in ("away_team_id","home_team_id")})
     forecast,validation=m.train(history)
-    rows,coverage=([],{"matches_with_players":0,"historical_matches":len(history),"status":"unavailable_from_schedule_provider"}) if fallback else m.player_history(history,teams)
+    if fallback:
+        from providers.soccer_stats import enrich
+        rows,rosters,reports,coverage=enrich(code,history,active,teams,m.CACHE,today)
+    else:
+        rows,coverage=m.player_history(history,teams)
+        rosters=m.roster(teams,ids);reports=availability(m,teams,ids,today)
     players={str(y):m.aggregate_players([r for r in rows if r["game_date"].startswith(str(y))]) for y in (today.year,today.year-1)}
-    rosters={} if fallback else m.roster(teams,ids);reports={tid:None for tid in ids} if fallback else availability(m,teams,ids,today)
     markets,market_status=odds_direct_markets(m,active) if fallback else m.markets(active,teams)
     regulation=pp.regulation_rows(history,rows)
     profiles=pp.recent_profiles(regulation)
+    current_regulation=m.aggregate_players([r for r in regulation if r["game_date"].startswith(str(today.year))])
     projected=[]
     for g in active:
         models={p:v for p in m.PERIODS if (v:=forecast(g,p)) is not None}
         market=markets.get(g["game_id"],{})
-        scorers=m.graph_scorers(g,players[str(today.year)],rosters,reports,{},market)
+        scorers=m.graph_scorers(g,current_regulation,rosters,reports,{},market)
         scorer_picks=m.matchup_scorer_picks(g,models.get("Full Game"),scorers,history,regulation,require_odds=False)
         game_profiles=pp.player_game_data(g,players[str(today.year)],rosters,reports,{},market,regulation,scorers,scorer_picks,m.norm)
         picks=[p for p in m.candidates(g,models.get("Full Game"),market.get("Full Game",{}),scorer_picks) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]+pp.prop_candidates(g,game_profiles)
