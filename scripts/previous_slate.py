@@ -175,6 +175,80 @@ def match_final(game, events, sport):
     except (ValueError, KeyError, TypeError):
         return None
 
+def summary_facts(payload, sport):
+    """Only use explicit official box-score columns and made field goals."""
+    facts = {"players": {}, "first_basket": None}
+    for team in payload.get("boxscore", {}).get("players", []):
+        for group in team.get("statistics", []):
+            labels = group.get("keys") or group.get("labels") or []
+            for entry in group.get("athletes", []):
+                if entry.get("didNotPlay") or entry.get("active") is False:
+                    continue
+                athlete = entry.get("athlete", {})
+                name = normalize(athlete.get("displayName") or athlete.get("fullName"))
+                if not name:
+                    continue
+                target = facts["players"].setdefault(name, {})
+                for label, value in zip(labels, entry.get("stats", [])):
+                    try:
+                        n = float(value)
+                        if math.isfinite(n):
+                            target[normalize(str(group.get("name",""))+":"+label)] = n
+                            target.setdefault(normalize(label), n)
+                    except (TypeError, ValueError):
+                        # Made-attempted shooting columns are explicit counts.
+                        if normalize(label) in ("3pt","threepointfieldgoalsmade") and re.fullmatch(r"\d+-\d+",str(value)):
+                            target["fg3m"] = int(str(value).split("-")[0])
+    if sport in ("nba","wnba","ncaa-basketball"):
+        plays = payload.get("plays", [])
+        first = [p for p in plays if p.get("scoringPlay") is True and p.get("scoreValue") in (2,3)
+                 and p.get("period",{}).get("number")==1 and p.get("shootingPlay") is True]
+        if first:
+            # Require the feed to include the opening period and a named shooter.
+            try:
+                play = min(first,key=lambda p:int(p["sequenceNumber"]))
+                participants = play.get("participants", [])
+                athlete = participants[0].get("athlete",{}) if participants else {}
+                name = normalize(athlete.get("displayName") or athlete.get("fullName"))
+                if name:
+                    facts["first_basket"] = name
+            except (KeyError,ValueError,TypeError):
+                pass
+    return facts
+
+def grade_selection(label, game, sport):
+    final=game.get("result",{})
+    a,h=final.get("away_score"),final.get("home_score")
+    if sport!="ufc":
+        team=grade_pick(label,game["away"],game["home"],a,h,sport)
+        if team!="pending":
+            return team
+    facts=final.get("facts",{})
+    m=re.fullmatch(r"(.*?) · First Basket",label)
+    if m and facts.get("first_basket"):
+        name=normalize(m[1])
+        if name==facts["first_basket"]:return "win"
+        if name in facts.get("players",{}):return "loss"
+    m=re.fullmatch(r"(.*?) (Over|Under) (\d+(?:\.\d+)?) (.+)",label)
+    if m:
+        player=facts.get("players",{}).get(normalize(m[1]),{})
+        metrics={"pts":("pts","points"),"reb":("reb","rebounds"),"ast":("ast","assists"),
+                 "fg3m":("fg3m","threepointfieldgoalsmade"),"shotson goal":("shots","sog"),
+                 "shot s on goal":("shots","sog"),"shotsongoal":("shots","sog"),
+                 "passingyards":("passingyds",),"rushingyards":("rushingyds",),
+                 "receivingyards":("receivingyds",),"receptions":("receivingrec","receptions"),
+                 "passingtouchdowns":("passingtd",),"passingattempts":("passingatt",),
+                 "rushingattempts":("rushingcar",),"interceptions":("passingint",)}
+        keys=metrics.get(normalize(m[4]),())
+        value=next((player[k] for k in keys if k in player),None)
+        if value is not None:return compare((value-float(m[3]))*(1 if m[2]=="Over" else -1))
+    if label.endswith(" · Anytime TD"):
+        player=facts.get("players",{}).get(normalize(label.removesuffix(" · Anytime TD")),{})
+        if "rushingtd" in player and "receivingtd" in player:
+            # A return TD is not represented by rushing/receiving totals.
+            if player["rushingtd"]+player["receivingtd"]>0:return "win"
+    return "pending"
+
 def capture(root, sport, now):
     folder = root / ("ncaa/"+sport.split("-",1)[1] if sport.startswith("ncaa-") else "" if sport=="mlb" else sport)
     archive = root / "previous" / sport
@@ -236,22 +310,26 @@ def capture(root, sport, now):
     # Bound daily network work; retain the latest seven archived slate dates.
     for day in past[:3]:
         games=days[day]
-        if all(g.get("result") for g in games.values()):
+        if all(g.get("result",{}).get("facts") is not None for g in games.values()):
             continue
         try:
             events=scoreboard(sport,day)
         except (requests.RequestException,ValueError):
             continue
         for g in games.values():
-            if g.get("result"):
+            if g.get("result",{}).get("facts") is not None:
                 continue
-            final=match_final(g,events,sport)
+            final=g.get("result") or match_final(g,events,sport)
             if not final:
                 continue
+            try:
+                payload=get_json("https://site.api.espn.com/apis/site/v2/sports/"+SPORTS[sport][0]+"/summary",{"event":final["event_id"]})
+                final["facts"]=summary_facts(payload,sport)
+            except (requests.RequestException,ValueError,TypeError):
+                pass
             g["result"]=final
             for p in g["selections"]:
-                if p.get("category") in ("Projected winner","Moneylines","Spreads","Over / Unders") and sport!="ufc":
-                    p["status"]=grade_pick(p["label"],g["away"],g["home"],final["away_score"],final["home_score"],sport)
+                p["status"]=grade_selection(p["label"],g,sport)
     completed = next((day for day in past if any(g.get("result") for g in days[day].values())),None)
     previous=completed or (past[0] if past else None)
     keep=set(sorted(days,reverse=True)[:14])
