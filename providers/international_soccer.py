@@ -38,15 +38,47 @@ def competition_module(label):
     spec.loader.exec_module(m)
     m.ESPN=shared.ESPN.rsplit("/",1)[0]+"/"+code
     m.CACHE=ROOT/"data/cache/international/soccer"/code
+    # Some ESPN international competitions reject the league teams endpoint
+    # or the limit parameter. Scoreboard competitors are authoritative IDs.
+    import requests
+    import time
+    def get(path,params=None):
+        url=m.ESPN+"/"+path
+        attempts=[params]
+        if params and "limit" in params:attempts.append({k:v for k,v in params.items() if k!="limit"})
+        last=None
+        for query in attempts:
+            for attempt in range(3):
+                try:
+                    response=requests.get(url,params=query,timeout=(5,20),headers={"Accept":"application/json","User-Agent":"Mozilla/5.0"})
+                    response.raise_for_status()
+                    data=response.json()
+                    if not isinstance(data,dict):raise ValueError("Invalid ESPN response")
+                    return data
+                except requests.HTTPError as exc:
+                    last=exc;status=exc.response.status_code if exc.response is not None else None
+                    if status in (429,500,502,503,504) and attempt<2:
+                        time.sleep(2**attempt);continue
+                    break
+                except requests.RequestException as exc:
+                    last=exc
+                    if attempt<2:time.sleep(2**attempt);continue
+                    break
+        raise last
+    m.get=get
+
     m.is_mls_league=lambda lg:league_matches(lg,aliases)
     def directory():
-        data=m.get("teams",{"limit":200})
         teams={}
+        try:data=m.get("teams",{"limit":100})
+        except requests.RequestException as exc:
+            print(label,"team directory unavailable; discovering teams from scoreboard:",str(exc),flush=True)
+            return teams
         for sport in data.get("sports",[]):
             for league in sport.get("leagues",[]):
                 for item in league.get("teams",[]):
                     add_team(teams,item.get("team") or {})
-        if not teams:raise ValueError("Empty competition team directory")
+        if not teams:print(label,"discovering teams from scoreboard",flush=True)
         return teams
     m.directory=directory
     original=m.parse_game
@@ -57,6 +89,58 @@ def competition_module(label):
                 add_team(teams,side.get("team") or {})
         return original(e,teams)
     m.parse_game=parse_game
+    # Use bounded seven-day queries rather than month-sized requests that
+    # can be rejected or truncated by international competition scoreboards.
+    def schedule(teams,today):
+        from datetime import date
+        start=date(today.year-1,1,1);end=today+timedelta(days=60)
+        windows=[]
+        while start<=end:
+            stop=min(start+timedelta(days=6),end)
+            windows.append((start,stop));start=stop+timedelta(days=1)
+        def fetch(lo,hi):
+            dates=lo.strftime("%Y%m%d") if lo==hi else lo.strftime("%Y%m%d")+"-"+hi.strftime("%Y%m%d")
+            try:
+                payload=m.get("scoreboard",{"dates":dates,"limit":100})
+                events=payload.get("events")
+                if not isinstance(events,list):raise ValueError("Missing scoreboard events")
+                if len(events)<100:return events
+            except requests.HTTPError as exc:
+                status=exc.response.status_code if exc.response is not None else None
+                if status not in (400,404,422):raise
+                if lo==hi:raise
+            if lo==hi:raise ValueError("Truncated single-day scoreboard")
+            mid=lo+(hi-lo)//2
+            return fetch(lo,mid)+fetch(mid+timedelta(days=1),hi)
+        def one(window):
+            lo,hi=window
+            path=m.CACHE/("week-"+lo.isoformat()+"-"+hi.isoformat()+".json")
+            if hi<today-timedelta(days=7) and path.exists():
+                try:
+                    cached=json.loads(path.read_text())
+                    if isinstance(cached,list):return cached
+                except (OSError,ValueError):pass
+            events=fetch(lo,hi)
+            if hi<today-timedelta(days=7):m.write(path,events)
+            return events
+        games={};failed=[]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures=[(w,pool.submit(one,w)) for w in windows]
+            for w,future in futures:
+                try:events=future.result()
+                except Exception as exc:
+                    failed.append((w,str(exc)))
+                    continue
+                for event in events:
+                    game=m.parse_game(event,teams)
+                    if game:games[game["game_id"]]=game
+        if failed:
+            print(label,"scoreboard window failures:",len(failed),"examples:",failed[:3],flush=True)
+        if any(w[1]>=today-timedelta(days=7) for w,_ in failed):
+            raise RuntimeError("Recent or future scoreboard coverage incomplete; prior feeds preserved")
+        if not any(g["scores"] for g in games.values()):raise RuntimeError("No verified regulation results; prior feeds preserved")
+        return sorted(games.values(),key=lambda x:(x["game_datetime_utc"],x["game_id"]))
+    m.schedule=schedule
     return m
 
 def add_team(teams,t):
@@ -233,7 +317,9 @@ def run():
             status[label]={"code":code,"status":"ok","games":{k:len(v["games"]) for k,v in feeds.items()}}
         except Exception as exc:
             status[label]={"code":COMPETITIONS[label][0],"status":"unavailable","error":type(exc).__name__}
-            print(label,"update failed:",type(exc).__name__,flush=True)
+            import traceback
+            print(label,"update failed:",type(exc).__name__,str(exc),flush=True)
+            traceback.print_exc()
     if not any(v["status"]=="ok" for v in status.values()):raise RuntimeError("All international soccer league updates failed")
     index=DEST/"index.json"
     prior=json.loads(index.read_text()).get("leagues",{}) if index.exists() else {}
