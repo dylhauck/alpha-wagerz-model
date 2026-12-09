@@ -1,0 +1,70 @@
+name: International Soccer Bootstrap
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish validated international soccer feeds to website
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/international-soccer-bootstrap.yml'
+permissions:
+  contents: read
+concurrency:
+  group: alpha-wagerz-daily-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  international-soccer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
+      ODDS_API_IO_BOOKMAKERS: "FanDuel,DraftKings,bet365 NJ,BetRivers,Fanatics"
+      SOCCER_STATS_API_KEY: ${{ secrets.SOCCER_STATS_API_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: alpha-wagerz-model
+      - uses: actions/checkout@v6
+        with:
+          repository: dylhauck/alpha-wagerz-web
+          token: ${{ secrets.ALPHA_WAGERZ_PAT }}
+          path: alpha-wagerz-web
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests python-dotenv numpy scipy pandas
+      - uses: actions/cache@v4
+        with:
+          path: alpha-wagerz-model/data/cache/international/soccer
+          key: international-soccer-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: international-soccer-v1-
+      - name: Test and refresh international soccer only
+        working-directory: alpha-wagerz-model
+        run: |
+          python -m unittest -v providers.test_international_soccer providers.mls.test_player_props providers.test_soccer_stats
+          python -u -m providers.international_soccer
+          python -m providers.validate_international_soccer
+      - name: Publish validated soccer feeds
+        if: github.ref_name == 'main' && (github.event_name == 'push' || inputs.publish == true)
+        working-directory: alpha-wagerz-web
+        run: |
+          set -euo pipefail
+          git config user.name "Alpha Wagerz Automation"
+          git config user.email "actions@github.com"
+          git add -A -- public/data/international/soccer
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Automated international soccer data update"
+          for attempt in 1 2 3 4 5; do
+            git fetch --depth=1 origin main
+            base="$(git rev-parse HEAD^)"
+            git rebase --onto FETCH_HEAD "$base" || { git rebase --abort; exit 1; }
+            if git push origin HEAD:main; then exit 0; fi
+            if [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ]; then exit 0; fi
+            sleep "$attempt"
+          done
+          exit 1
