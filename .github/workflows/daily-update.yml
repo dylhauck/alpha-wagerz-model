@@ -5,10 +5,6 @@ on:
     - cron: "0 2 * * *"
       timezone: "America/Chicago"
   workflow_dispatch:
-  # Run the migrated workflow once for this configuration change.
-  push:
-    branches: [main]
-    paths: ['.github/workflows/daily-update.yml']
 
 # Keep daily runs from overlapping, including the previous combined job.
 concurrency:
