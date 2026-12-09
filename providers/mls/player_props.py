@@ -14,7 +14,7 @@ PROP_STATS={"playershots":"shots","playershotsontarget":"shots_on_target",
 BINARY_MARKETS={"playertoassist","playertoscoreorassist","playertoscoreandassist"}
 FIELDS=("goals","assists","shots","shots_on_target","minutes","saves","yellow_cards","red_cards")
 LABELS={"goals":"Goals","assists":"Assists","shots":"Shots","shots_on_target":"Shots on Target",
-        "saves":"Saves","yellow_cards":"Yellow Cards"}
+        "saves":"Saves","yellow_cards":"Yellow Cards","score_or_assist":"To Score or Assist","score_and_assist":"To Score and Assist"}
 
 def parse_player_market(name,market,row,book,norm,number,american):
     # Only explicitly named full-match props. Booked includes red cards and
@@ -132,6 +132,7 @@ def prop_candidates(g,profiles):
     for p in profiles:
         for q in p["props"]:
             if q["stat"]=="goals" or q["stat"] not in LABELS:continue
+            if abs(q["line"]%1-.5)>1e-8:continue
             for side in ("over","under"):
                 price=q.get(side);prob=q.get(side+"_probability")
                 if not isinstance(price,int) or not isinstance(prob,(int,float)) or not 0<prob<1:continue
@@ -149,8 +150,9 @@ def settle_prop(p,g,rows):
            and r.get("team_id")==p.get("team_id")]
     stat=p.get("stat");line=p.get("line");side=p.get("side")
     if len(match)!=1 or stat not in LABELS or not isinstance(line,(int,float)) or side not in ("over","under"):return "pending"
-    n=match[0].get(stat)
-    if not isinstance(n,(int,float)):return "pending"
+    observed=observed_values(match,stat)
+    if len(observed)!=1:return "pending"
+    n=observed[0]
     delta=(n-line)*(1 if side=="over" else -1)
     return "win" if delta>0 else "loss" if delta<0 else "push"
 

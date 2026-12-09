@@ -187,48 +187,113 @@ def settle_pick(p,g,player_rows):
     elif category=="Anytime Goal Scorer":
         if g.get("status") not in ("STATUS_FULL_TIME","STATUS_FINAL","STATUS_FINAL_FT"):return "pending"
         name=label.removesuffix(" to score")
-        matches=[r for r in player_rows if r["game_id"]==g["game_id"] and shared.norm(r["player"])==shared.norm(name)]
+        matches=[r for r in player_rows if r["game_id"]==g["game_id"] and
+                 ((r.get("player_id")==p["player_id"] and r.get("team_id")==p.get("team_id")) if p.get("player_id") else shared.norm(r["player"])==shared.norm(name))]
         if len(matches)!=1 or matches[0].get("goals") is None:return "pending"
         return "win" if matches[0]["goals"]>0 else "loss"
     else:return "pending"
     return "win" if value>0 else "loss" if value<0 else "push"
 
+PICK_CATEGORIES=("Moneylines","Spreads","Over / Unders","Player Props","Combos","Anytime Goal Scorer")
+
 def ticket_groups(picks):
-    """Single source of truth for published and archived tickets, distinct matches only."""
+    """Build diverse regulation tickets using actual quotes, one leg per fixture."""
     import math
-    categories=("Moneylines","Spreads","Over / Unders","Player Props","Combos","Anytime Goal Scorer")
     unique={}
+    def decimal(p):return 1+p["odds"]/100 if p["odds"]>0 else 1+100/-p["odds"]
     for p in picks:
         o,prob=p.get("odds"),p.get("probability")
-        if p.get("category") not in categories or not isinstance(o,int) or abs(o)<100 or abs(o)>100000 or not isinstance(prob,(float,int)) or not 0<prob<1:continue
-        d=1+o/100 if o>0 else 1+100/-o
-        if p["category"]!="Anytime Goal Scorer" and prob<=1/d:continue
-        k=(p["game_id"],p["category"],p["label"])
-        if k not in unique or o>unique[k]["odds"]:unique[k]=p
-    legs=sorted(unique.values(),key=lambda p:(-p["probability"],p["game_id"],p["label"]))
+        if p.get("category") not in PICK_CATEGORIES or p["category"]=="Combos" or not isinstance(o,int) or not 100<=abs(o)<=100000 or not isinstance(prob,(float,int)) or not 0<prob<1:continue
+        if p["category"]!="Anytime Goal Scorer" and prob<=1/decimal(p):continue
+        key=(p["game_id"],p["category"],p["label"])
+        if key not in unique or o>unique[key]["odds"]:unique[key]=p
+    legs=sorted(unique.values(),key=lambda p:(-p["probability"],-decimal(p),p["game_id"],p["label"]))
     def ticket(ls):
-        return {"legs":ls,"d":math.prod(1+p["odds"]/100 if p["odds"]>0 else 1+100/-p["odds"] for p in ls),"p":math.prod(p["probability"] for p in ls)}
+        return {"legs":list(ls),"d":math.prod(decimal(p) for p in ls),"p":math.prod(p["probability"] for p in ls)}
+    def signature(ls):return frozenset((p["game_id"],p["category"],p["label"]) for p in ls)
+    def diverse_straights(pool):
+        result=[];used=set()
+        for p in pool:
+            if p["odds"]<-150:continue
+            key=(p["game_id"],p.get("player_id") or p["label"])
+            if key in used:continue
+            result.append(ticket([p]));used.add(key)
+            if len(result)==6:break
+        return result
+    def search(pool,category,threshold):
+        by_game=defaultdict(list)
+        for p in pool:by_game[p["game_id"]].append(p)
+        if len(by_game)<3:return []
+        # Bound the search but retain both high-confidence and high-price
+        # alternatives per fixture, plus market diversity for mixed tickets.
+        options={}
+        for gid,ps in by_game.items():
+            chosen={}
+            def keep(seq):
+                for p in seq:chosen[(p["category"],p["label"])]=p
+            keep(ps[:12]);keep(sorted(ps,key=lambda p:(-decimal(p),-p["probability"]))[:8])
+            if category=="Combos":
+                for c in PICK_CATEGORIES:
+                    subset=[p for p in ps if p["category"]==c]
+                    keep(subset[:3]);keep(sorted(subset,key=decimal,reverse=True)[:2])
+            options[gid]=list(chosen.values())
+        games=sorted(options,key=lambda gid:(-max(decimal(p) for p in options[gid]),gid))
+        if math.prod(sorted((max(decimal(p) for p in ps) for ps in options.values()),reverse=True)[:20])<threshold:return []
+        # Beam keeps probability and payout alternatives at each leg count.
+        # A high-price path is retained even when short favorites dominate.
+        beam={0:[((),1.,1.)]};qualified={}
+        for gid in games:
+            next_beam={n:list(states) for n,states in beam.items()}
+            for n,states in beam.items():
+                if n>=20:continue
+                target=next_beam.setdefault(n+1,[])
+                for ls,d,prob in states:
+                    for p in options[gid]:
+                        nd=d*decimal(p);np=prob*p["probability"];new=ls+(p,)
+                        if n+1>=3 and nd>=threshold and (category!="Combos" or len({v["category"] for v in new})>=2):
+                            qualified[signature(new)]=(new,nd,np)
+                        else:target.append((new,nd,np))
+            beam={}
+            for n,states in next_beam.items():
+                ranked=sorted(states,key=lambda x:(-x[2],-x[1]))
+                priced=sorted(states,key=lambda x:(-x[1],-x[2]))
+                mixed=sorted(states,key=lambda x:-(x[2]*min(x[1]/threshold,1)**.5))
+                retained={}
+                for state in ranked[:28]+priced[:20]+mixed[:28]:
+                    retained[signature(state[0])]=state
+                beam[n]=list(retained.values())
+            if len(qualified)>4000:
+                qualified=dict(sorted(qualified.items(),key=lambda item:-item[1][2])[:2000])
+        ordered=sorted(qualified.items(),key=lambda item:(-item[1][2],len(item[1][0]),-item[1][1]))
+        result=[];seen=[]
+        for sig,(ls,d,prob) in ordered:
+            if any(len(sig&old)/max(len(sig),len(old))>=.8 for old in seen):continue
+            result.append(ticket(ls));seen.append(sig)
+            if len(result)==6:break
+        return result
     groups={}
-    for category in categories:
-        pool=[p for p in legs if category==p["category"] or category=="Combos"]
-        groups["Straight Bets:"+category]=[ticket([p]) for p in pool if p["odds"]>=-150][:6]
+    for category in PICK_CATEGORIES:
+        pool=[p for p in legs if p["category"]==category or category=="Combos"]
+        groups["Straight Bets:"+category]=diverse_straights(pool)
         for mode,threshold in (("Parlays",6),("Lottos",101)):
-            chosen=[];seen=set()
-            for start in range(min(len(pool),80)):
-                ls=[];ids=set()
-                for p in pool[start:]+pool[:start]:
-                    if p["game_id"] in ids:continue
-                    ls.append(p);ids.add(p["game_id"])
-                    if len(ls)>=3 and (category!="Combos" or len({x["category"] for x in ls})>=2):
-                        t=ticket(ls[:]);k=tuple(sorted((x["game_id"],x["label"]) for x in ls))
-                        if t["d"]>=threshold and k not in seen:
-                            if not any(len(set(k)&set(old))/max(len(k),len(old))>=.8 for old in seen):
-                                chosen.append(t);seen.add(k)
-                            break
-                    if len(ls)>=20:break
-                if len(chosen)>=6:break
-            groups[mode+":"+category]=chosen
+            groups[mode+":"+category]=search(pool,category,threshold)
     return groups
+
+def refresh_slate_tickets(stored,day,games,now,stamp):
+    """Refresh future slates, but never rewrite tickets after their first kickoff."""
+    if not day:return {}
+    previous=stored.get(day,{})
+    pending=[g for g in games if g.get("state")=="pre" and stamp(g["game_datetime_utc"])>now]
+    if not pending:return previous
+    started=len(pending)!=len(games)
+    if started and any(previous.values()):return previous
+    fresh=ticket_groups([p for g in pending for p in g.get("picks",[])])
+    if started and not any(fresh.values()):return previous or fresh
+    # Replace incomplete early snapshots once real data arrives. Do not erase
+    # an already published slate when the entire odds source briefly fails.
+    if not any(fresh.values()) and any(previous.values()):return previous
+    stored[day]=fresh
+    return fresh
 
 def grade_groups(groups,finals,rows):
     import copy
@@ -324,6 +389,21 @@ def odds_schedule(m,label,teams,today):
     if not teams:raise RuntimeError("No verified teams in odds provider")
     return sorted(games.values(),key=lambda g:g["game_datetime_utc"])
 
+def alternate_full_game_lines(m,book,items):
+    from providers.nba.nba_live_markets import american,rows,market_name
+    result=[]
+    for market in items:
+        name=m.norm(market_name(market))
+        if name not in ("spread","totals"):continue
+        sides=("away","home") if name=="spread" else ("over","under")
+        for r in rows(market):
+            line=m.number(r.get("hdp",r.get("line")))
+            if line is None or abs(line%1-.5)>1e-8:continue
+            prices={side:american(r.get(side)) for side in sides}
+            if not all(v is not None for v in prices.values()):continue
+            result.append({"kind":"spread" if name=="spread" else "total","line":line,"bookmaker":book,**prices})
+    return result
+
 def odds_direct_markets(m,games):
     from providers.bookmakers import configured_books
     from providers.nba.nba_live_markets import api_get
@@ -340,6 +420,8 @@ def odds_direct_markets(m,games):
         parts={}
         for book,items in snapshot_books(snap).items():
             if shared.norm(book) not in {shared.norm(b) for b in books}:continue
+            alternate=alternate_full_game_lines(m,book,items)
+            if alternate:parts.setdefault("Full Game",{}).setdefault("alternate_lines",[]).extend(alternate)
             for period,markets in m.parse_markets(book,items).items():
                 for kind,value in markets.items():
                     target=parts.setdefault(period,{})
@@ -495,7 +577,29 @@ def run_league(label,today,now):
             r["graph_basis"]="matchup" if estimate else "historical"
             r["graph_scope"]="club competitions" if code=="uefa.champions" and any(x["game_id"].startswith("espn-domestic-") for x in observed if x["team_id"]==r["team_id"] and x["player_id"]==r["player_id"]) else "competition"
         game_profiles=pp.player_game_data(g,prior_players,rosters,game_reports,{},market,prior_rows,scorers,scorer_picks,m.norm)
-        picks=([p for p in m.candidates(g,models.get("Full Game"),market.get("Full Game",{}),scorer_picks) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]+pp.prop_candidates(g,game_profiles)) if is_pregame else saved.get("picks",[])
+        # Use the competition baseline first. For sparse Champions League
+        # player coverage, a full ten verified club appearances may supplement
+        # player props without weakening the sample threshold or inventing odds.
+        if is_pregame:
+            pick_scorers=m.matchup_scorer_picks(g,models.get("Full Game"),graph_scorers,graph_history,observed,require_odds=True,minimum_samples=10,lookback_days=365)
+            pick_profiles=pp.player_game_data(g,graph_players,rosters,game_reports,{},market,observed,graph_scorers,pick_scorers,m.norm)
+            full=market.get("Full Game",{})
+            picks=[p for p in m.candidates(g,models.get("Full Game"),full,pick_scorers) if p["category"] in ("Moneylines","Spreads","Over / Unders","Anytime Goal Scorer")]
+            scorer_ids=defaultdict(list)
+            for s in pick_scorers:scorer_ids[s["player"]+" to score"].append(s)
+            for p in picks:
+                if p["category"]=="Anytime Goal Scorer" and len(scorer_ids[p["label"]])==1:
+                    s=scorer_ids[p["label"]][0];p.update(player_id=s["player_id"],team_id=s["team_id"])
+            picks=[p for p in picks if p["category"]!="Anytime Goal Scorer" or p.get("player_id")]
+            picks+=pp.prop_candidates(g,pick_profiles)
+            for q in full.get("alternate_lines",[]):
+                picks.extend(p for p in m.candidates(g,models.get("Full Game"),{q["kind"]:q},[]) if p["category"] in ("Spreads","Over / Unders"))
+            dedup={}
+            for p in picks:
+                key=(p["category"],p["label"])
+                if key not in dedup or p["odds"]>dedup[key]["odds"]:dedup[key]=p
+            picks=list(dedup.values())
+        else:picks=saved.get("picks",[])
         if not is_pregame:
             # Never create retrospective betting recommendations or overwrite
             # an archived price. Keep an existing graph if coverage regresses.
@@ -515,7 +619,14 @@ def run_league(label,today,now):
         projected.append({**g,"league":label,"projections":models if is_pregame else saved.get("projections",{}),"markets":market,"scorers":graph_scorers,"history":h2h,"recent_form":recent_form,"picks":picks,"player_details":display_profiles,"player_market_snapshot":display_market})
     for g in projected:
         if g["state"]=="pre" and m.stamp(g["game_datetime_utc"])>now:
-            captured=archived.setdefault(g["game_id"],g)
+            captured=archived.get(g["game_id"])
+            # Future game snapshots can refresh until the slate has begun.
+            # Preserve the prior snapshot if this run lost its market data.
+            same_day=[x for x in projected if x["game_date"]==g["game_date"]]
+            before_first=all(x["state"]=="pre" and m.stamp(x["game_datetime_utc"])>now for x in same_day)
+            if captured is None or (before_first and g.get("picks")):
+                archived[g["game_id"]]=g
+            captured=archived[g["game_id"]]
             snapshot=g.get("player_market_snapshot",{})
             if any(snapshot.get("Full Game",{}).get(k) for k in ("scorers","player_props")):
                 captured["player_market_snapshot"]=snapshot
@@ -539,11 +650,7 @@ def run_league(label,today,now):
     feeds["previous"]={**meta,"slate_date":previous,"games":[g for g in archived.values() if previous and g["game_date"]==previous and g.get("scores",{}).get("Full Game")]}
     for name in ("current","next"):
         feed=feeds[name];d=feed["slate_date"]
-        # Publish immutable groups made from the same pregame snapshots shown in Previous Slate.
-        if d and d not in stored:
-            captured=[g for g in archived.values() if g["game_date"]==d and m.stamp(g["game_datetime_utc"])>now]
-            stored[d]=ticket_groups([p for g in captured for p in g.get("picks",[])])
-        feed["ticket_groups"]=stored.get(d,{})
+        feed["ticket_groups"]=refresh_slate_tickets(stored,d,feed["games"],now,m.stamp)
     feeds["previous"]["ticket_groups"]=grade_groups(stored.get(previous,{}),finals,rows)
     stored={d:groups for d,groups in stored.items() if d>=cutoff}
     return code,feeds,archived,stored
