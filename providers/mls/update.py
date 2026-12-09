@@ -374,7 +374,7 @@ def is_mls_league(league):
     else:return False
     bases=("mls","majorleaguesoccer","majorleaguesoccermls","mlsmajorleaguesoccer")
     prefixes=("","usa","us","unitedstates","usacanada","northamerica")
-    stages=("","regularseason","playoff","playoffs","postseason","cup","cupplayoffs","mlscup","mlscupplayoffs","final","finals")
+    stages=("","regularseason","playoff","playoffs","postseason","cup","cupplayoffs","mlscup","mlscupplayoffs","final","finals","easternconference","westernconference","easternconferenceplayoffs","westernconferenceplayoffs")
     allowed={prefix+base+stage for prefix in prefixes for base in bases for stage in stages}
     names=[norm(v) for v in values if v]
     # Both supplied identifiers must be compatible; explicitly exclude reserve leagues.
@@ -386,7 +386,12 @@ def team_keys(value):
     if not raw:return set()
     # Remove only standalone club suffixes; keep exact aliases and reject collisions.
     cleaned=norm(re.sub(r"\s+(?:FC|SC|CF)\.?$","",str(value).strip(),flags=re.I))
-    return {raw,cleaned} - {""}
+    # Saint/St. spelling is a provider naming difference, not a different club.
+    variants={raw,cleaned}
+    for key in list(variants):
+        if key.startswith("saintlouis"):variants.add("stlouis"+key[len("saintlouis"):])
+        if key.startswith("stlouis"):variants.add("saintlouis"+key[len("stlouis"):])
+    return variants - {""}
 
 def markets(games,teams):
     from providers.bookmakers import configured_books
@@ -432,6 +437,10 @@ def markets(games,teams):
             ai,hi=team_ids(a),team_ids(h)
             match=[g for g in games if ai=={g["away_team_id"]} and hi=={g["home_team_id"]} and abs((dt-stamp(g["game_datetime_utc"])).total_seconds())<=7200]
             if len(match)==1:targets[str(eid)]=match[0]["game_id"]
+        # Report unmatched provider identities to distinguish missing quotes from alias failures.
+        unmatched=[{"home":event_participants(e)[0],"away":event_participants(e)[1],
+                    "id":str(e.get("id") or e.get("eventId") or "")}
+                   for e in events if str(e.get("id") or e.get("eventId") or "") not in targets][:20]
         # Ambiguous duplicate event matches are not used.
         counts=Counter(targets.values());targets={k:v for k,v in targets.items() if counts[v]==1}
         snaps=fetch_many(targets,lambda eid:api_get("odds",{"apiKey":key,"eventId":eid,"bookmakers":",".join(books)}),lambda ids:api_get("odds/multi",{"apiKey":key,"eventIds":",".join(ids),"bookmakers":",".join(books)}),workers=3)
@@ -450,7 +459,7 @@ def markets(games,teams):
             result[gid]=parts
         quoted=sum(bool(parts) for parts in result.values())
         return result,{"status":"ok" if quoted else "no_verified_markets","matched":len(result),
-                       "quoted":quoted,"events_found":len(events),"books":books,"leagues":slugs,"league_candidates":nearby}
+                       "quoted":quoted,"events_found":len(events),"books":books,"leagues":slugs,"league_candidates":nearby,"unmatched_events":unmatched}
     except Exception as e:return {},{"status":"provider_error","error":type(e).__name__}
 
 def matchup_scorer_picks(g,model,scorers,history,rows):
