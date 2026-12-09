@@ -1121,7 +1121,7 @@
   },
   "15b1f83a90302adf": {
     "name": "Quentin Pasley",
-    "updated_at": "2026-12-08T20:14:25.106764+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 4,
@@ -1129,15 +1129,7 @@
         "draws": 0
       },
       "career_record_source": "https://www.ufc.com/athlete/quentin-pasley",
-      "career_record_as_of": "2026-12-08",
-      "physical": {
-        "height_in": 76.0,
-        "reach_in": 78.0
-      },
-      "physical_sources": {
-        "height_in": "https://www.ufc.com/athlete/quentin-pasley",
-        "reach_in": "https://www.ufc.com/athlete/quentin-pasley"
-      },
+      "career_record_as_of": "2026-12-09",
       "career_stats": {
         "ko_wins": 4,
         "submission_wins": 0,
@@ -1149,6 +1141,14 @@
         "wins": 4,
         "losses": 0,
         "draws": 0
+      },
+      "physical": {
+        "height_in": 76.0,
+        "reach_in": 78.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/quentin-pasley",
+        "reach_in": "https://www.ufc.com/athlete/quentin-pasley"
       }
     }
   },
@@ -1717,7 +1717,7 @@
   },
   "b4e8867d60ef0e69": {
     "name": "Piero Guaylupo",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2333,7 +2333,7 @@
   },
   "b6a871a01c66438a": {
     "name": "Smilla Sundell",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2381,7 +2381,7 @@
   },
   "f4abf9aeda861283": {
     "name": "Christopher Alvidrez",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2499,7 +2499,7 @@
   },
   "1c02b964466c10e4": {
     "name": "Ramiro Jimenez",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2520,7 +2520,7 @@
   },
   "44f95ae20a6238e5": {
     "name": "Roman Puga",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2607,7 +2607,7 @@
   },
   "2b6a37a97541a4fd": {
     "name": "Trent Miller",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -3120,7 +3120,7 @@
   },
   "147e70aa6cc48cfc": {
     "name": "Tresean Gore",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 8,
@@ -3207,7 +3207,7 @@
   },
   "c02862a5f6d3fbd0": {
     "name": "Sean Clancy Jr.",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -3292,7 +3292,7 @@
   },
   "4327506eb9ee342f": {
     "name": "Louis Lee Scott",
-    "updated_at": "2026-12-09T18:43:02.917012+00:00",
+    "updated_at": "2026-12-09T21:07:06.676281+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
