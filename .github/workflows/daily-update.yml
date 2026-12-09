@@ -24,7 +24,7 @@ jobs:
       # Limit concurrent providers on the shared Odds-API.io account.
       max-parallel: 3
       matrix:
-        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls]
+        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls, international-baseball]
     env:
       SPORT: ${{ matrix.sport }}
       ALPHA_WAGERZ_STRICT_SPORT: '1'
@@ -75,12 +75,12 @@ jobs:
           cache-dependency-path: ${{ matrix.sport == 'mls' && 'requirements.txt' || 'alpha-wagerz-model/requirements.txt' }}
 
       - name: Install core Python dependencies
-        if: ${{ !startsWith(matrix.sport, 'ncaa-') && matrix.sport != 'mls' }}
+        if: ${{ !startsWith(matrix.sport, 'ncaa-') && matrix.sport != 'mls' && matrix.sport != 'international-baseball' }}
         working-directory: alpha-wagerz-model
         run: python -m pip install -r requirements.txt
 
       - name: Install NCAA and MLS dependencies
-        if: ${{ startsWith(matrix.sport, 'ncaa-') || matrix.sport == 'mls' }}
+        if: ${{ startsWith(matrix.sport, 'ncaa-') || matrix.sport == 'mls' || matrix.sport == 'international-baseball' }}
         run: python -m pip install pandas numpy pyarrow requests python-dotenv scipy
 
       - name: Check whether MLB needs the Statcast master
@@ -424,6 +424,33 @@ jobs:
                   if m: assert abs(m['away_win_probability'] + m['home_win_probability'] - 100) < .001
           PY
 
+      - name: Run International Baseball and validate feed
+        if: matrix.sport == 'international-baseball'
+        working-directory: alpha-wagerz-model
+        run: |
+          python -m unittest providers.test_international_baseball
+          python -u -m providers.international_baseball
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path('../alpha-wagerz-web/public/data/international/baseball/feed.json').read_text())
+          assert data['leagues']
+          for slate in ('current','next','previous'):
+              games=data[slate]
+              assert len({g['game_id'] for g in games})==len(games)
+              for g in games:
+                  m=g.get('model')
+                  if m: assert abs(m['away_win_probability']+m['home_win_probability']-100)<.001
+              for groups in data['picks'][slate].values():
+                  for category,ts in groups.items():
+                      assert len(ts)<=6
+                      for t in ts:
+                          legs=t['legs']
+                          assert len({l['game_id'] for l in legs})==len(legs)
+                          if category.startswith('straight:'): assert len(legs)==1 and t['odds']>=-150
+                          else: assert 3<=len(legs)<=20 and t['odds']>=(10000 if category.startswith('lotto:') else 500)
+          PY
+
       - name: Run MLS pipeline and verify feed contracts
         if: matrix.sport == 'mls'
         env:
@@ -517,7 +544,7 @@ jobs:
 
       - name: Archive pregame slate and update previous results
         continue-on-error: true
-        if: github.ref_name == 'main'
+        if: github.ref_name == 'main' && matrix.sport != 'international-baseball'
         run: |
           if [ "$SPORT" = mls ]; then
             python -m scripts.previous_slate "$SPORT" website/public/data
@@ -533,7 +560,7 @@ jobs:
           node-version: '22'
 
       - name: Archive Alpha Picks before kickoff
-        if: github.ref_name == 'main'
+        if: github.ref_name == 'main' && matrix.sport != 'international-baseball'
         continue-on-error: true
         run: |
           if [ "$SPORT" = mls ]; then
@@ -554,6 +581,7 @@ jobs:
             web=alpha-wagerz-web
             case "$SPORT" in
               ncaa-*) path="public/data/ncaa/${SPORT#ncaa-}" ;;
+              international-baseball) path="public/data/international/baseball" ;;
               *)
                 path="public/data/$SPORT"
                 # Preserve model data tracked by the original daily workflow,
@@ -644,7 +672,7 @@ jobs:
             echo "::error::$SPORT publication failed after five attempts in $1"
             exit 1
           )
-          if [ "$SPORT" != mls ] && [[ "$SPORT" != ncaa-* ]]; then
+          if [ "$SPORT" != mls ] && [[ "$SPORT" != ncaa-* ]] && [ "$SPORT" != international-baseball ]; then
             publish alpha-wagerz-model
           fi
           publish "$web"
