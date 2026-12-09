@@ -1,6 +1,10 @@
 name: R2 Sport Verification
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/r2-sport-verification.yml'
 permissions:
   contents: read
 jobs:
@@ -30,13 +34,13 @@ jobs:
           R2_DATA_ENDPOINT_URL: ${{ secrets.R2_DATA_ENDPOINT_URL }}
         run: |
           python - <<'PY'
-          import os, re, json, hashlib, time
-          from pathlib import Path
+          import os, re, hashlib, time
           from urllib.request import Request, build_opener, HTTPRedirectHandler
           from urllib.parse import quote
           import boto3
           from botocore.config import Config
-          from scripts.r2_seed import BUCKET, collect, verify
+          from scripts.r2_seed import BUCKET, verify
+          from scripts.r2_publish import SPORTS, current
 
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
@@ -50,60 +54,80 @@ jobs:
               aws_secret_access_key=os.environ['R2_DATA_SECRET_ACCESS_KEY'],
               config=Config(s3={'addressing_style':'path'}, retries={'mode':'standard','max_attempts':5},
                   request_checksum_calculation='when_required', response_checksum_validation='when_required'))
-          root = Path('../web')
-          sha = re.search(r'export const SEED_COMMIT = "([a-f0-9]{40})"', (root/'lib/data/r2Transport.ts').read_text()).group(1)
-          prefix = f'snapshots/{sha}'
-          body = client.get_object(Bucket=BUCKET, Key=f'{prefix}/manifest.json')['Body']
-          try:
-              manifest = json.loads(body.read(2000001))
-          finally:
-              body.close()
-          if manifest['version'] != 1 or manifest['website_commit'] != sha:
-              raise ValueError('Invalid snapshot manifest')
-          files = collect(root)
+          probes = {
+              'nba':'nba/slate.json', 'nfl':'nfl/slate.json', 'nhl':'nhl/slate.json',
+              'mlb':'game_projections.json', 'wnba':'wnba/slate.json',
+              'ufc':'ufc/game_projections.json', 'ncaa-basketball':'ncaa/basketball/slate.json',
+              'ncaa-football':'ncaa/football/slate.json', 'ncaa-baseball':'ncaa/baseball/slate.json',
+              'mls':'mls/slate.json', 'international-baseball':'international/baseball/feed.json',
+              'international-soccer':'international/soccer/eng.1/current/slate.json'}
           opener = build_opener(NoRedirect())
-          failed = False
-          for sport, folder, required in [
-              ('UFC','ufc/',{'events.json','fighters.json','game_projections.json','rankings.json','market.json'}),
-              ('NCAA Football','ncaa/football/',{'slate.json','game_projections.json','teams.json','player_stats.json','betting_projections.json'}),
-              ('NCAA Baseball','ncaa/baseball/',{'slate.json','teams.json','team_stats.json','hitters.json','pitchers.json','betting_projections.json'})]:
-              rows = [f for f in files if f[0].startswith(folder)]
-              errors = []
-              missing = required - {f[0][len(folder):] for f in rows}
-              if missing:
-                  errors.append(f'Missing required tracked files: {sorted(missing)}')
-              remote_ok = live_ok = 0
-              for key, path, size, digest in rows:
-                  try:
-                      entry = manifest['files'][key]
-                      if entry != {'key':f'{prefix}/data/{key}','bytes':size,'sha256':digest}:
-                          raise ValueError('Snapshot differs from current tracked data')
-                      verify(client, entry['key'], size, digest)
-                      remote_ok += 1
-                  except Exception as exc:
-                      errors.append(f'{key}: R2 {type(exc).__name__}: {exc}')
-                      continue
-                  try:
-                      url = 'https://alpha-wagerz-web-eta.vercel.app/api/sports-data/' + quote(key, safe='/') + '?verify=' + str(time.time_ns())
-                      with opener.open(Request(url, headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'}), timeout=60) as response:
-                          if response.headers.get('X-Alpha-Data-Source') != 'r2-seed':
-                              raise ValueError('Response not from R2')
-                          h = hashlib.sha256()
-                          length = 0
-                          while chunk := response.read(1024*1024):
-                              length += len(chunk)
-                              if length > size:
-                                  raise ValueError('Response exceeds expected size')
-                              h.update(chunk)
-                          if length != size or h.hexdigest() != digest:
-                              raise ValueError('Live checksum mismatch')
-                      live_ok += 1
-                  except Exception as exc:
-                      errors.append(f'{key}: live {type(exc).__name__}: {exc}')
-              print(f'{sport}: R2 {remote_ok}/{len(rows)}, live {live_ok}/{len(rows)}')
-              for error in errors:
-                  print(error)
-              failed |= bool(errors) or not rows
-          if failed:
+          errors, total_files, total_bytes = [], 0, 0
+          summary = ['| Sport | Verified objects | Bytes | Production probe |', '|---|---:|---:|---|']
+          for sport in SPORTS:
+              try:
+                  for attempt in range(3):
+                      manifest, etag = current(client,sport)
+                      if manifest is None:
+                          raise ValueError('Missing live manifest')
+                      files = manifest['files']
+                      for entry in files.values():
+                          verify(client, entry['key'], entry['bytes'], entry['sha256'])
+                      key = probes[sport]
+                      entry = files[key]
+                      started = time.monotonic()
+                      try:
+                          url = 'https://www.alphawagerz.com/data/' + quote(key,safe='/') + '?verify=' + str(time.time_ns())
+                          with opener.open(Request(url,headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'}),timeout=60) as response:
+                              source = response.headers.get('X-Alpha-Data-Source')
+                              if source not in ('r2-live','r2-edge'):
+                                  raise ValueError('Production did not return live R2')
+                              h = hashlib.sha256()
+                              length = 0
+                              while chunk := response.read(1024*1024):
+                                  length += len(chunk)
+                                  if length > entry['bytes']:
+                                      raise ValueError('Production length mismatch')
+                                  h.update(chunk)
+                              if length != entry['bytes'] or h.hexdigest() != entry['sha256']:
+                                  raise ValueError('Production checksum mismatch')
+                      except Exception:
+                          if attempt < 2:
+                              time.sleep(65)
+                              continue
+                          raise
+                      _, latest = current(client,sport)
+                      if latest != etag:
+                          if attempt < 2:
+                              time.sleep(65)
+                              continue
+                          raise ValueError('Manifest changed repeatedly during audit')
+                      elapsed = round((time.monotonic()-started)*1000)
+                      size = sum(e['bytes'] for e in files.values())
+                      total_files += len(files)
+                      total_bytes += size
+                      summary.append(f'| {sport} | {len(files)} | {size:,} | {source}, {elapsed} ms |')
+                      print(sport, len(files), size, source, elapsed, flush=True)
+                      break
+              except Exception as exc:
+                  errors.append(sport)
+                  print(f'::error::{sport}: {type(exc).__name__}: {exc}')
+                  summary.append(f'| {sport} | — | — | FAILED |')
+          summary.append(f'\nLive manifest totals: {total_files:,} files, {total_bytes:,} bytes.')
+          # Read-only inventory; includes seed, manifests and historical immutable objects.
+          try:
+              count = size = 0
+              for page in client.get_paginator('list_objects_v2').paginate(Bucket=BUCKET):
+                  for obj in page.get('Contents',[]):
+                      count += 1
+                      size += obj['Size']
+              summary.append(f'\nR2 bucket inventory: {count:,} objects, {size:,} bytes.')
+              print(f'R2 bucket inventory: {count:,} objects, {size:,} bytes')
+          except Exception as exc:
+              summary.append(f'\nBucket inventory unavailable ({type(exc).__name__}); no storage total inferred.')
+              print(f'::warning::Bucket inventory unavailable: {type(exc).__name__}')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+              out.write('\n'.join(summary)+'\n')
+          if errors:
               raise SystemExit(1)
           PY
