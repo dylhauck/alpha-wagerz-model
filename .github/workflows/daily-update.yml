@@ -440,6 +440,8 @@ jobs:
           PY
 
       - name: Run International Boxing
+        env:
+          BOXING_DATA_API_KEY: ${{ secrets.BOXING_DATA_API_KEY }}
         if: matrix.sport == 'international-boxing'
         working-directory: alpha-wagerz-model
         run: |

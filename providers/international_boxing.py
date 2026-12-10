@@ -216,6 +216,8 @@ def run():
         f=parse(e)
         if f and e.get("status")=="pending" and datetime.fromisoformat(f["scheduled_time"])>now:upcoming[f["id"]]=f
     fighters,weights,status=train(hist.values())
+    from providers.boxing_records import refresh
+    refresh(read,lambda name,payload:save(DEST/name,payload),fighters,upcoming)
     draw,ko,outcome_status=outcome_rates(hist.values())
     status["outcomes"]=outcome_status
     duration=duration_models(hist.values())
