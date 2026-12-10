@@ -18,3 +18,13 @@ class BoxingTests(unittest.TestCase):
             return []
         with patch.object(boxing,"get",side_effect=get),patch.object(boxing,"read",side_effect=lambda n,d:d),patch.object(boxing,"save"),patch.object(boxing,"configured_books",return_value=[]):boxing.run()
         self.assertTrue(any(e=="historical/events" for e,p in calls))
+
+    def test_outcome_distribution(self):
+        from providers.international_boxing import project_outcomes
+        f={"fighter_a":"A","fighter_b":"B","win_probability_a":.6,"win_probability_b":.4}
+        project_outcomes(f,.05,.7)
+        self.assertAlmostEqual(f["win_probability_a"]+f["win_probability_b"]+f["draw_probability"],1)
+        self.assertAlmostEqual(sum(f["method_probabilities"].values()),.95)
+    def test_no_unvalidated_rate(self):
+        from providers.international_boxing import observed_rate_model
+        self.assertIsNone(observed_rate_model([1,0])[0])

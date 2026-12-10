@@ -24,6 +24,15 @@ def parse(e):
     if not eid or not stamp or not a or not b or norm(a)==norm(b):return None
     if any(norm(n) in ("tbd","tba","unknown","winner","loser") for n in (a,b)):return None
     f={"id":str(eid),"event_id":stamp.astimezone(CT).date().isoformat(),"date":stamp.astimezone(CT).date().isoformat(),"fighter_a":a,"fighter_b":b,"fighter_a_id":norm(a),"fighter_b_id":norm(b),"status":"scheduled","scheduled_time":stamp.isoformat()}
+    for side,key in (("a","home"),("b","away")):
+        raw=e.get(key)
+        if isinstance(raw,dict):
+            physical={}
+            for source,target in (("heightIn","height_in"),("reachIn","reach_in")):
+                v=raw.get(source)
+                if isinstance(v,(int,float)) and not isinstance(v,bool) and 40<=v<=100:physical[target]=v
+            if raw.get("stance") in ("Orthodox","Southpaw","Switch"):physical["stance"]=raw["stance"]
+            if physical:f["physical_"+side]=physical
     rounds=e.get("scheduledRounds")
     if type(rounds)==int and 1<=rounds<=12:f["scheduled_rounds"]=rounds
     if isinstance(e.get("weightClass"),str):f["weight_class"]=e["weightClass"]
@@ -47,7 +56,8 @@ def train(history):
     fighters={};xs=[];ys=[]
     for f in sorted(history,key=lambda x:(x["scheduled_time"],x["id"])):
         a,b=[fighters.setdefault(f["fighter_"+s+"_id"],fresh(f["fighter_"+s])) for s in ("a","b")]
-        for p in (a,b):
+        for side,p in (("a",a),("b",b)):
+            p["physical"].update(f.get("physical_"+side,{}))
             if f.get("gender"):p["gender"]=f["gender"]
             if f.get("weight_class"):p["weight_class"]=f["weight_class"]
         if f["winner"] in ("a","b"):
@@ -63,10 +73,53 @@ def train(history):
         h=p["history"];w=p["wins"];ko=sum(x["result"]=="W" and x["method"]=="KO/TKO" for x in h);dec=sum(x["result"]=="W" and x["method"]=="Decision" for x in h)
         p["last_fight"]=h[-1]["date"];p["career_stats"]={"bouts":len(h),"wins":w,"losses":p["losses"],"draws":p["other"],"win_rate":w/len(h),"ko_wins":ko if ko+dec==w else None,"decision_wins":dec if ko+dec==w else None,"last_fight":p["last_fight"]}
         if len(h)<3:p["rating"]=None
+    for p in fighters.values():enrich_observed_profile(p)
     return fighters,weights,status
+def observed_rate_model(rows):
+    """Chronological holdout check for a binary empirical outcome rate."""
+    n=len(rows)
+    if n<150:return None,{"samples":n,"validated":False}
+    cut=int(n*.8);p=(sum(rows[:cut])+1)/(cut+2)
+    brier=sum((p-y)**2 for y in rows[cut:])/(n-cut)
+    baseline=sum((.5-y)**2 for y in rows[cut:])/(n-cut)
+    valid=brier<baseline
+    return (sum(rows)+1)/(n+2) if valid else None,{"samples":n,"test_samples":n-cut,"brier":brier,"validated":valid}
+
+def outcome_rates(history):
+    h=sorted(history,key=lambda x:(x["scheduled_time"],x["id"]))
+    draws,ds=observed_rate_model([int(f["winner"]=="draw") for f in h])
+    decisive=[f for f in h if f["winner"] in ("a","b")]
+    # Missing methods must not be treated as decisions.
+    methods=[f for f in decisive if f.get("method") in ("KO/TKO","Decision")]
+    ko,ks=observed_rate_model([int(f["method"]=="KO/TKO") for f in methods]) if decisive and len(methods)/len(decisive)>=.9 else (None,{"validated":False,"reason":"incomplete method coverage"})
+    return draws,ko,{"draw":ds,"method":ks}
+
+def project_outcomes(f,draw,ko):
+    a=f.get("win_probability_a")
+    if a is None:return
+    if draw is not None:
+        f["draw_probability"]=draw
+        f["win_probability_a"]=a*(1-draw)
+        f["win_probability_b"]=(1-a)*(1-draw)
+        f["win_model_status"]="Unconditional win probabilities; observed draw rate"
+    if ko is not None:
+        f["method_probabilities"]={f["fighter_"+s]+" by "+m:f["win_probability_"+s]*p for s in ("a","b") for m,p in (("KO/TKO",ko),("Decision",1-ko))}
+        f["method_model_status"]="Historical boxing method frequency; conditional on winner"
+
+def enrich_observed_profile(p):
+    h=p["history"];s=p["career_stats"]
+    streak=0
+    for bout in reversed(h):
+        if bout["result"]!="W":break
+        streak+=1
+    s["win_streak"]=streak
+    if s.get("ko_wins") is not None and p["wins"]:s["finish_rate"]=s["ko_wins"]/p["wins"]
+    p["recent_form"]=h[-5:]
+    return p
+
 def quotes(f,item,books):
     out=[]
-    if str(item.get("id",item.get("eventId","")))!=f["id"]:return out
+    if not isinstance(item,dict) or str(item.get("id",item.get("eventId","")))!=f["id"]:return out
     for book,markets in bookmaker_items(item,books):
         for market in markets:
             k=norm(market_name(market))
@@ -117,17 +170,22 @@ def run():
         f=parse(e)
         if f and e.get("status")=="pending" and datetime.fromisoformat(f["scheduled_time"])>now:upcoming[f["id"]]=f
     fighters,weights,status=train(hist.values())
+    draw,ko,outcome_status=outcome_rates(hist.values())
+    status["outcomes"]=outcome_status
     books=configured_books()
     snapshots=fetch_many(upcoming,lambda eid:get("odds",eventId=eid,bookmakers=",".join(books)),lambda ids:get("odds/multi",eventIds=",".join(ids),bookmakers=",".join(books)),workers=2) if upcoming else {}
     cards=defaultdict(list)
     archive=read("archive.json",{})
     for f in upcoming.values():
         p=[fighters.get(f["fighter_"+s+"_id"]) for s in ("a","b")]
+        for side,profile in zip(("a","b"),p):
+            if profile:profile["physical"].update(f.get("physical_"+side,{}))
         f["comparison"]=p
         if weights is not None and all(x and x["rating"] is not None for x in p):
             from scipy.special import expit
             win=float(expit(np.asarray([(p[0]["rating"]-p[1]["rating"])/400])@weights))
             f.update(win_probability_a=win,win_probability_b=1-win,win_model_status="Conditional on decisive result")
+        project_outcomes(f,draw,ko)
         f["markets"]=quotes(f,snapshots.get(f["id"],{}),books)
         cards[f["date"]].append(f);archive[f["id"]]=f
     previous=defaultdict(list)
