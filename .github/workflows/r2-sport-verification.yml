@@ -96,6 +96,31 @@ jobs:
                               time.sleep(65)
                               continue
                           raise
+                      # The standalone Worker is the browser transport; verify
+                      # its bytes and CORS independently of the Vercel fallback.
+                      edge_url = 'https://alpha-wagerz-api.dylhauck2022.workers.dev/data/' + quote(key,safe='/') + '?verify=' + str(time.time_ns())
+                      try:
+                          with opener.open(Request(edge_url,headers={'Accept-Encoding':'identity','Origin':'https://www.alphawagerz.com'}),timeout=60) as response:
+                              if response.headers.get('X-Alpha-Data-Source') != 'r2-edge':
+                                  raise ValueError('Worker did not return verified R2 data')
+                              if response.headers.get('Access-Control-Allow-Origin') not in ('*','https://www.alphawagerz.com'):
+                                  raise ValueError('Worker CORS missing')
+                              if 'x-alpha-data-source' not in response.headers.get('Access-Control-Expose-Headers','').lower():
+                                  raise ValueError('Worker source header not exposed')
+                              h = hashlib.sha256()
+                              length = 0
+                              while chunk := response.read(1024*1024):
+                                  length += len(chunk)
+                                  if length > entry['bytes']:
+                                      raise ValueError('Worker length mismatch')
+                                  h.update(chunk)
+                              if length != entry['bytes'] or h.hexdigest() != entry['sha256']:
+                                  raise ValueError('Worker checksum mismatch')
+                      except Exception:
+                          if attempt < 2:
+                              time.sleep(65)
+                              continue
+                          raise
                       _, latest = current(client,sport)
                       if latest != etag:
                           if attempt < 2:
@@ -106,7 +131,7 @@ jobs:
                       size = sum(e['bytes'] for e in files.values())
                       total_files += len(files)
                       total_bytes += size
-                      summary.append(f'| {sport} | {len(files)} | {size:,} | {source}, {elapsed} ms |')
+                      summary.append(f'| {sport} | {len(files)} | {size:,} | {source} + r2-edge, {elapsed} ms combined |')
                       print(sport, len(files), size, source, elapsed, flush=True)
                       break
               except Exception as exc:
