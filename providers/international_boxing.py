@@ -50,7 +50,18 @@ def result(e,f):
     else:return None
     method=norm(e.get("method") or e.get("resultMethod"))
     m="KO/TKO" if method in ("ko","tko","kotko","knockout","technicalknockout") else "Decision" if method in ("decision","points","unanimousdecision","splitdecision","majoritydecision") else None
-    return {**f,"status":"final","winner":side,"method":m}
+    out={**f,"status":"final","winner":side,"method":m}
+    n=f.get("scheduled_rounds")
+    rnd=e.get("resultRound")
+    clock=e.get("resultTime")
+    if type(n)==int and type(rnd)==int and 1<=rnd<=n and isinstance(clock,str) and re.fullmatch(r"[0-3]:[0-5][0-9]",clock):
+        minute,second=map(int,clock.split(":"))
+        # Only use explicit three-minute-round formats; women's bouts may differ.
+        length=e.get("roundDurationSeconds")
+        if length in (120,180) and minute*60+second<=length:
+            out["duration_rounds"]=rnd-1+(minute*60+second)/length
+            out["finish_round"]=rnd
+    return out
 def fresh(name):return {"id":norm(name),"name":name,"rating":1500.,"wins":0,"losses":0,"other":0,"history":[],"stats":{},"physical":{}}
 def train(history):
     fighters={};xs=[];ys=[]
@@ -117,6 +128,31 @@ def enrich_observed_profile(p):
     p["recent_form"]=h[-5:]
     return p
 
+def duration_models(history):
+    groups=defaultdict(list)
+    for f in sorted(history,key=lambda x:(x["scheduled_time"],x["id"])):
+        n=f.get("scheduled_rounds")
+        if n:groups[(n,f.get("gender"))].append(f)
+    models={}
+    for key,fs in groups.items():
+        known=[f for f in fs if f.get("duration_rounds") is not None]
+        if len(known)<150 or len(known)<.9*len(fs):continue
+        n=key[0]
+        for i in range(n):
+            line=i+.5
+            p,status=observed_rate_model([int(f["duration_rounds"]>line) for f in known])
+            if p is not None:models[(key,line)]=p
+    return models
+
+def quote_probability(f,kind,pick):
+    if kind=="moneyline":
+        if pick=="Draw":return f.get("draw_probability")
+        if f.get("draw_probability") is None:return None
+        for side in ("a","b"):
+            if pick==f["fighter_"+side]+" ML":return f.get("win_probability_"+side)
+    if kind in ("ko","decision"):return f.get("method_probabilities",{}).get(pick) if f.get("draw_probability") is not None else None
+    return None
+
 def quotes(f,item,books):
     out=[]
     if not isinstance(item,dict) or str(item.get("id",item.get("eventId","")))!=f["id"]:return out
@@ -130,14 +166,24 @@ def quotes(f,item,books):
                 if k in ("ml","moneyline","fightwinner","matchwinner"):
                     # Draw settlement is not interchangeable with two-way win odds.
                     draw=american(row.get("draw"))
-                    add("moneyline",f["fighter_a"],row.get("home"),None)
-                    add("moneyline",f["fighter_b"],row.get("away"),None)
-                    if draw is not None:add("moneyline","Draw",row.get("draw"))
+                    # A three-way market has explicit draw settlement. Two-way
+                    # rules are not assumed to be identical across books.
+                    for side,key in (("a","home"),("b","away")):
+                        pick=f["fighter_"+side]+" ML"
+                        add("moneyline",pick,row.get(key),quote_probability(f,"moneyline",pick) if draw is not None else None)
+                    if draw is not None:add("moneyline","Draw",row.get("draw"),quote_probability(f,"moneyline","Draw"))
                 elif k in ("totalrounds","roundtotal","total","totals"):
                     try:line=float(row.get("hdp",row.get("line")))
                     except (TypeError,ValueError):continue
                     if not math.isfinite(line) or not 0<line<=12:continue
-                    add("total","Over "+str(line)+" rounds",row.get("over"));add("total","Under "+str(line)+" rounds",row.get("under"))
+                    p=f.get("round_totals",{}).get(str(line))
+                    add("total","Over "+str(line)+" rounds",row.get("over"),p);add("total","Under "+str(line)+" rounds",row.get("under"),None if p is None else 1-p)
+                elif k in ("methodofvictory","winningmethod","winnermethod"):
+                    label=str(row.get("label") or row.get("name") or "")
+                    for side in ("a","b"):
+                        for method,kind in (("KO/TKO","ko"),("Decision","decision")):
+                            pick=f["fighter_"+side]+" by "+method
+                            if norm(label)==norm(pick):add(kind,pick,row.get("price",row.get("odds")),quote_probability(f,kind,pick))
     return out
 def read(name,default):
     p=DEST/name
@@ -172,6 +218,7 @@ def run():
     fighters,weights,status=train(hist.values())
     draw,ko,outcome_status=outcome_rates(hist.values())
     status["outcomes"]=outcome_status
+    duration=duration_models(hist.values())
     books=configured_books()
     snapshots=fetch_many(upcoming,lambda eid:get("odds",eventId=eid,bookmakers=",".join(books)),lambda ids:get("odds/multi",eventIds=",".join(ids),bookmakers=",".join(books)),workers=2) if upcoming else {}
     cards=defaultdict(list)
@@ -186,6 +233,7 @@ def run():
             win=float(expit(np.asarray([(p[0]["rating"]-p[1]["rating"])/400])@weights))
             f.update(win_probability_a=win,win_probability_b=1-win,win_model_status="Conditional on decisive result")
         project_outcomes(f,draw,ko)
+        f["round_totals"]={str(line):p for (key,line),p in duration.items() if key==(f.get("scheduled_rounds"),f.get("gender"))}
         f["markets"]=quotes(f,snapshots.get(f["id"],{}),books)
         cards[f["date"]].append(f);archive[f["id"]]=f
     previous=defaultdict(list)
