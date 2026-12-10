@@ -43,6 +43,36 @@ def scores(e):
     for h,qs in (("1H",("Q1","Q2")),("2H",("Q3","Q4"))):
         if all(q in out for q in qs):out[h]=[sum(out[q][j] for q in qs) for j in (0,1)]
     return out
+def participant_logo(e,side):
+    """Only use an explicit logo supplied for this participant."""
+    participant=e.get(side)
+    values=[e.get(side+"Logo"),e.get(side+"_logo")]
+    if isinstance(participant,dict):values.extend([participant.get("logo"),participant.get("image")])
+    for value in values:
+        if isinstance(value,str) and re.fullmatch(r"https://[^\s<>]+",value):return value
+    return None
+
+def attach_metadata(g,e):
+    for side in ("away","home"):
+        logo=participant_logo(e,side)
+        if logo:g[side+"_logo"]=logo
+    return g
+
+def observed_tables(teams,year):
+    """Rank observed calendar-year records, not official competition standings."""
+    groups=defaultdict(list)
+    for t in teams.values():
+        z=t["seasons"].get(str(year))
+        if z and z["games"]:groups[t["league_slug"]].append((t,z))
+    for group in groups.values():
+        group.sort(key=lambda x:(-x[1]["win_pct"],-(x[1]["points_g"]-x[1]["allowed_g"]),x[0]["team_name"]))
+        previous=None;rank=0
+        for i,(t,z) in enumerate(group,1):
+            key=(z["win_pct"],z["points_g"]-z["allowed_g"])
+            if key!=previous:rank=i
+            previous=key
+            z["observed_rank"]=rank
+
 def read(name,default):
     p=DEST/name
     return json.loads(p.read_text()) if p.exists() else default
@@ -61,12 +91,12 @@ def run():
                 for e in rows(get("historical/events",sport="basketball",league=slug,**{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"})):
                     g=event(e,label,slug);sc=scores(e)
                     if g and sc and (e.get("league") or {}).get("slug")==slug and datetime.fromisoformat(g["game_datetime_utc"])<now:
-                        g.update(scores=sc,gender=meta["gender"],away_team_id=slug+":"+shared.norm(g["away_name"]),home_team_id=slug+":"+shared.norm(g["home_name"]));local[g["game_id"]]=g
+                        g.update(scores=sc,gender=meta["gender"],away_team_id=slug+":"+shared.norm(g["away_name"]),home_team_id=slug+":"+shared.norm(g["home_name"]));local[g["game_id"]]=attach_metadata(g,e)
                 start=end+timedelta(days=1)
             for e in rows(get("events",sport="basketball",league=slug,status="pending",**{"from":now.astimezone(timezone.utc).isoformat(),"to":(now+timedelta(days=14)).astimezone(timezone.utc).isoformat()})):
                 g=event(e,label,slug)
                 if g and (e.get("league") or {}).get("slug")==slug and e.get("status")=="pending" and datetime.fromisoformat(g["game_datetime_utc"])>now:
-                    g.update(gender=meta["gender"],away_team_id=slug+":"+shared.norm(g["away_name"]),home_team_id=slug+":"+shared.norm(g["home_name"]));upcoming[g["game_id"]]=g
+                    g.update(gender=meta["gender"],away_team_id=slug+":"+shared.norm(g["away_name"]),home_team_id=slug+":"+shared.norm(g["home_name"]));upcoming[g["game_id"]]=attach_metadata(g,e)
             history.update(local);pending.update(upcoming);coverage[slug]="ok"
         except Exception as exc:
             coverage[slug]="unavailable";print(slug,type(exc).__name__,flush=True)
@@ -110,10 +140,17 @@ def run():
             z=t["seasons"].setdefault(g["game_date"][:4],{"games":0,"wins":0,"losses":0,"points":0,"allowed":0})
             a,b=g["scores"]["Full Game"][j],g["scores"]["Full Game"][1-j]
             z["games"]+=1;z["wins"]+=int(a>b);z["losses"]+=int(a<b);z["points"]+=a;z["allowed"]+=b
+    # Retain source-provided logos, including teams with no historical games yet.
+    for g in sorted([*history.values(),*archive.values(),*active.values()],key=lambda g:g["game_datetime_utc"]):
+        for side in ("away","home"):
+            tid=g[side+"_team_id"]
+            t=teams.setdefault(tid,{"team_id":tid,"team_name":g[side+"_name"],"league":g["league"],"league_slug":g["league_slug"],"gender":g["gender"],"seasons":{}})
+            if g.get(side+"_logo"):t["logo"]=g[side+"_logo"]
     for t in teams.values():
         for z in t["seasons"].values():
             z.update(points_g=z["points"]/z["games"],allowed_g=z["allowed"]/z["games"],win_pct=100*z["wins"]/z["games"])
-    feed={"generated_at":now.isoformat(),"leagues":leagues,"coverage":coverage,"validation":validation,"teams":list(teams.values()),"current_season":today.year,"last_season":today.year-1,"current":[g for g in archive.values() if g["game_date"]==day],"next":[g for g in active.values() if g["game_date"]==next_day],"previous":[g for g in archive.values() if previous and g["game_date"]==previous and g.get("result")]}
+    for year in (today.year,today.year-1):observed_tables(teams,year)
+    feed={"standings_basis":"observed calendar-year results; not official league standings","generated_at":now.isoformat(),"leagues":leagues,"coverage":coverage,"validation":validation,"teams":list(teams.values()),"current_season":today.year,"last_season":today.year-1,"current":[g for g in archive.values() if g["game_date"]==day],"next":[g for g in active.values() if g["game_date"]==next_day],"previous":[g for g in archive.values() if previous and g["game_date"]==previous and g.get("result")]}
     stored=read("tickets.json",{});feed["picks"]={}
     for slate in ("current","next","previous"):
         feed["picks"][slate]={}
