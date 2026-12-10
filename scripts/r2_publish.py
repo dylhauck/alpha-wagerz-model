@@ -10,7 +10,7 @@ from scripts.r2_seed import BUCKET, digest, put_immutable, reject_constant
 
 SPORTS = ("nba", "nfl", "nhl", "mlb", "ufc", "wnba", "mls",
           "ncaa-basketball", "ncaa-football", "ncaa-baseball",
-          "international-baseball", "international-soccer", "international-basketball")
+          "international-baseball", "international-soccer", "international-basketball", "international-boxing")
 MLB = {"all_games.json", "weather.json", "rankings.json", "hr_targets.json",
        "game_projections.json", "market_lines.json", "injury_report.json"}
 MLB |= {"tomorrow/" + x for x in ("all_games.json", "weather.json",

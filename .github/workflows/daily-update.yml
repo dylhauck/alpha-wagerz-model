@@ -25,7 +25,7 @@ jobs:
       # Limit concurrent providers on the shared Odds-API.io account.
       max-parallel: 3
       matrix:
-        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls, international-baseball, international-soccer, international-basketball]
+        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls, international-baseball, international-soccer, international-basketball, international-boxing]
     env:
       SPORT: ${{ matrix.sport }}
       ALPHA_WAGERZ_STRICT_SPORT: '1'
@@ -438,6 +438,13 @@ jobs:
                   m = g['model']
                   if m: assert abs(m['away_win_probability'] + m['home_win_probability'] - 100) < .001
           PY
+
+      - name: Run International Boxing
+        if: matrix.sport == 'international-boxing'
+        working-directory: alpha-wagerz-model
+        run: |
+          python -m unittest providers.test_international_boxing
+          python -u -m providers.international_boxing
 
       - name: Run International Basketball
         if: matrix.sport == 'international-basketball'
