@@ -14,9 +14,14 @@ CT=ZoneInfo("America/Chicago")
 ROOT=Path(__file__).resolve().parents[1]
 DEST=ROOT.parent/"alpha-wagerz-web/public/data/international/baseball"
 def norm(s): return re.sub(r"[^a-z0-9]","",str(s or "").lower())
+def excluded_league(value):
+    n=norm(value)
+    return n.startswith(("usa","unitedstates","usamilb")) or any(x in n for x in ("virtual","esports","simulated","ebaseball","mlb","milb","minorleague","ncaa","college","university","majorleaguebaseball","triplea","doublea","higha","singlea","complexleague","appalachianleague","northwoodsleague","arizonafallleague"))
+
 def league_name(row):
     if not isinstance(row,dict):return None
     names={norm(row.get("slug")),norm(row.get("name"))}
+    if any(excluded_league(v) for v in (row.get("slug"),row.get("name"))):return None
     for label,aliases in {"NPB":{"japannpb","npb","japannpbplayoffs","japannipponprofessionalbaseball","nipponprofessionalbaseball","japannpbregularseason","japannpbclimaxseries"},"KBO":{"southkoreakbo","koreakbo","kbo","southkoreakboplayoffs","koreakboplayoffs","southkoreakboleague","koreakboleague","korearepublickbo","southkoreakoreabaseballorganization"},"World Baseball Classic":{"worldbaseballclassic","internationalworldbaseballclassic","worldworldbaseballclassic","internationalworldbaseballclassicwbc","worldbaseballclassicwbc","internationalwbc"}}.items():
         if names & aliases:return label
     # Preserve the established aliases; discover other real baseball competitions
@@ -135,7 +140,7 @@ def run():
     if not leagues:raise RuntimeError("No matching international baseball leagues in full provider catalog; see slug/name diagnostic above")
     old={}
     path=DEST/"history.json"
-    if path.exists():old={g["game_id"]:g for g in json.loads(path.read_text())["games"]}
+    if path.exists():old={g["game_id"]:g for g in json.loads(path.read_text())["games"] if not excluded_league(g.get("league")) and not excluded_league(g.get("league_slug"))}
     pending={};history=dict(old)
     for slug,label in leagues.items():
         start=max(datetime(2025,12,1).date(),today-timedelta(days=14 if any(g["league_slug"]==slug for g in old.values()) else 730))
@@ -173,7 +178,7 @@ def run():
         g["market"]=market
     archive_path=DEST/"archive.json"
     archived=json.loads(archive_path.read_text()).get("games",[]) if archive_path.exists() else []
-    archive={g["game_id"]:g for g in archived}
+    archive={g["game_id"]:g for g in archived if not excluded_league(g.get("league")) and not excluded_league(g.get("league_slug"))}
     for g in games:
         if g["model"] and g["market"]:archive.setdefault(g["game_id"],g)
     for gid,g in archive.items():
@@ -200,7 +205,8 @@ def run():
             key=str(date)+":"+label
             if slate!="previous" and date:
                 stored.setdefault(key,tickets(subset))
-            groups=stored.get(key,{})
+            groups={category:[ticket for ticket in ts if all(not excluded_league(l.get("league")) and l.get("game_id") in (history.keys() | pending.keys() | archive.keys()) for l in ticket["legs"])] for category,ts in stored.get(key,{}).items()}
+            if key in stored:stored[key]=groups
             data["picks"][slate][label]=settle_tickets(groups,results) if slate=="previous" else groups
     save(ticket_path,stored)
     for name,payload in [("history.json",{"games":finals}),("archive.json",{"games":list(archive.values())}),("feed.json",data)]:save(DEST/name,payload)

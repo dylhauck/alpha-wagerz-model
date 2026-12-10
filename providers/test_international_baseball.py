@@ -8,6 +8,11 @@ class InternationalBaseballTests(unittest.TestCase):
     def test_leagues(self):
         self.assertEqual(league_name({"slug":"japan-npb"}),"NPB")
         self.assertIsNone(league_name({"slug":"usa-mlb"}))
+    def test_excludes_domestic_and_college(self):
+        for name in ("USA - Appalachian League","USA - NCAA, Regular Season","USA - MiLB, Triple-A International League","Canada - College Baseball","Mexico - Minor League"):
+            self.assertIsNone(league_name({"slug":name.lower().replace(" ","-"),"name":name}))
+        self.assertEqual(league_name({"slug":"venezuela-lvbp","name":"Venezuela - LVBP"}),"Venezuela - LVBP")
+        self.assertEqual(league_name({"slug":"international-world-baseball-classic"}),"World Baseball Classic")
     def test_final(self):
         e={"id":1,"date":"2025-04-01T10:00:00Z","away":"A","home":"B","status":"settled","scores":{"away":3,"home":4}}
         g=event(e,"NPB","japan-npb")
