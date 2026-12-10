@@ -23,12 +23,49 @@ COMPETITIONS={
     "Champions League":("uefa.champions",("uefachampionsleague","internationalclubsuefachampionsleague","europeuefachampionsleague","championsleague","internationalchampionsleague")),
     "Liga MX":("mex.1",("mexicoligamx","ligamx","mexicoligamxapertura","mexicoligamxclausura","mexicoligamxplayoffs")),
     "World Cup":("fifa.world",("fifaworldcup","worldcup","internationalworldcup","worldfifaworldcup","worldworldcup")),
+    "Europa League":("uefa.europa",("Europa League","europeuefaeuropaleague","internationalclubsuefaeuropaleague",)),
+    "Conference League":("uefa.europa.conf",("Conference League","europeuefaconferenceleague","internationalclubsuefaconferenceleague","uefaeuropaconferenceleague",)),
+    "English Championship":("eng.2",("English Championship","englandchampionship","englandeflchampionship",)),
+    "English League One":("eng.3",("English League One","englandleagueone","englandleague1",)),
+    "English League Two":("eng.4",("English League Two","englandleaguetwo","englandleague2",)),
+    "FA Cup":("eng.fa",("FA Cup","englandfacup",)),
+    "EFL Cup":("eng.league_cup",("EFL Cup","englandeflcup","englandleaguecup",)),
+    "Eredivisie":("ned.1",("Eredivisie","netherlandseredivisie",)),
+    "Primeira Liga":("por.1",("Primeira Liga","portugalprimeiraliga","portugalligaportugal",)),
+    "Scottish Premiership":("sco.1",("Scottish Premiership","scotlandpremiership",)),
+    "Turkish Süper Lig":("tur.1",("Turkish Süper Lig","turkeysuperlig",)),
+    "Saudi Pro League":("ksa.1",("Saudi Pro League","saudiarabia pro league",)),
+    "Belgian Pro League":("bel.1",("Belgian Pro League","belgiumfirstdivisiona","belgiumproleague",)),
+    "Brazil Série A":("bra.1",("Brazil Série A","brazilseriea","brazilbrasileiraoseriea",)),
+    "Brazil Série B":("bra.2",("Brazil Série B","brazilserieb","brazilbrasileiraoserieb",)),
+    "Argentine Primera División":("arg.1",("Argentine Primera División","argentinaprimeradivision","argentinaligaprofesional",)),
+    "Copa Libertadores":("conmebol.libertadores",("Copa Libertadores",)),
+    "Copa Sudamericana":("conmebol.sudamericana",("Copa Sudamericana",)),
+    "J1 League":("jpn.1",("J1 League","japanjleague","japanj1league",)),
+    "J2 League":("jpn.2",("J2 League","japanj2league",)),
+    "K League 1":("kor.1",("K League 1","southkoreakleague1",)),
+    "K League 2":("kor.2",("K League 2","southkoreakleague2",)),
+    "Chinese Super League":("chn.1",("Chinese Super League","chinasuperleague",)),
+    "Australian A-League":("aus.1",("Australian A-League","australiaaleague","australiaaleaguemen",)),
+    "Iceland Besta deild":("isl.1",("Iceland Besta deild","icelandbestadeild","icelandurvalsdeild",)),
+    "European Championship":("uefa.euro",("European Championship",)),
+    "UEFA Nations League":("uefa.nations",("UEFA Nations League",)),
+    "Copa América":("conmebol.america",("Copa América",)),
+    "NWSL":("usa.nwsl",("NWSL","usanwsl","usanationalwomenssoccerleague",)),
+    "Women's Super League":("eng.w.1",("Women's Super League","englandwomenssuperleague","englandwsl",)),
+    "Liga F":("esp.w.1",("Liga F","spainligaf","spainprimeradivisionwomen",)),
+    "Frauen-Bundesliga":("ger.w.1",("Frauen-Bundesliga","germanybundesligawomen","germanyfrauenbundesliga",)),
+    "Serie A Women":("ita.w.1",("Serie A Women","italyserieawomen",)),
+    "Première Ligue":("fra.w.1",("Première Ligue","francepremiereliguewomen","francedivision1women",)),
+    "Liga MX Femenil":("mex.w.1",("Liga MX Femenil","mexicoligamxfemenil","mexicoligamxwomen",)),
+    "Women's Champions League":("uefa.wchampions",("Women's Champions League","uefawomenschampionsleague","europeuefawomenschampionsleague",)),
+    "Women's World Cup":("fifa.wwc",("Women's World Cup","fifawomensworldcup",)),
 }
 
 def league_matches(league,aliases):
     vals=[league.get("slug"),league.get("name")] if isinstance(league,dict) else [league]
     names={shared.norm(v) for v in vals if v}
-    if any(any(x in n for x in ("women","u19","u20","u21","u23","reserve","qualif","youth","friendly","virtual","esoccer")) for n in names):return False
+    if any(any(x in n for x in ("virtual","esoccer")) for n in names):return False
     allowed={shared.norm(a) for a in aliases}
     return bool(names & allowed)
 
@@ -318,7 +355,10 @@ def odds_schedule(m,label,teams,today):
             data=next((data[k] for k in ("events","leagues","data") if isinstance(data.get(k),list)),None)
         if not isinstance(data,list):raise ValueError("Invalid odds provider "+endpoint+" response")
         return data
-    catalog=get("leagues",sport="football",all="true")
+    catalog=globals().get("_LEAGUE_CATALOG")
+    if catalog is None:
+        catalog=get("leagues",sport="football",all="true")
+        globals()["_LEAGUE_CATALOG"]=catalog
     print(label,"provider league matches:",[(x.get("slug"),x.get("name")) for x in catalog if isinstance(x,dict) and league_matches(x,COMPETITIONS[label][1])],flush=True)
     slugs={x["slug"] for x in catalog if isinstance(x,dict) and x.get("slug") and league_matches(x,COMPETITIONS[label][1])}
     if not slugs:raise RuntimeError("No verified odds league for "+label)

@@ -19,6 +19,13 @@ def league_name(row):
     names={norm(row.get("slug")),norm(row.get("name"))}
     for label,aliases in {"NPB":{"japannpb","npb","japannpbplayoffs","japannipponprofessionalbaseball","nipponprofessionalbaseball","japannpbregularseason","japannpbclimaxseries"},"KBO":{"southkoreakbo","koreakbo","kbo","southkoreakboplayoffs","koreakboplayoffs","southkoreakboleague","koreakboleague","korearepublickbo","southkoreakoreabaseballorganization"},"World Baseball Classic":{"worldbaseballclassic","internationalworldbaseballclassic","worldworldbaseballclassic","internationalworldbaseballclassicwbc","worldbaseballclassicwbc","internationalwbc"}}.items():
         if names & aliases:return label
+    # Preserve the established aliases; discover other real baseball competitions
+    # from the licensed catalog without merging unrelated leagues by name.
+    slug=str(row.get("slug") or "").strip()
+    name=str(row.get("name") or "").strip()
+    if not slug or not name:return None
+    if any(x in n for n in names for x in ("virtual","esports","simulated","ebaseball","mlb","ncaabaseball","collegebaseball","majorleaguebaseball")):return None
+    return name
 def rows(p):
     if isinstance(p,list):return p
     if isinstance(p,dict):
@@ -131,7 +138,7 @@ def run():
     if path.exists():old={g["game_id"]:g for g in json.loads(path.read_text())["games"]}
     pending={};history=dict(old)
     for slug,label in leagues.items():
-        start=today-timedelta(days=14 if any(g["league_slug"]==slug for g in old.values()) else 730)
+        start=max(datetime(2025,12,1).date(),today-timedelta(days=14 if any(g["league_slug"]==slug for g in old.values()) else 730))
         while start<=today:
             end=min(start+timedelta(days=29),today)
             batch=rows(get("historical/events",sport="baseball",league=slug,**{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"}))
@@ -187,7 +194,7 @@ def run():
     data["picks"]={}
     for slate in ("current","next","previous"):
         data["picks"][slate]={}
-        for label in ("All","NPB","KBO","World Baseball Classic"):
+        for label in ["All",*sorted(set(leagues.values())|{g["league"] for g in finals})]:
             subset=[g for g in data[slate] if label=="All" or g["league"]==label]
             date=subset[0]["game_date"] if subset else None
             key=str(date)+":"+label
