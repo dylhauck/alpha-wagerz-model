@@ -4,7 +4,13 @@ from providers.mls import update
 
 class InternationalSoccerTests(unittest.TestCase):
     def test_leagues(self):
-        self.assertEqual(len(COMPETITIONS),8)
+        self.assertGreaterEqual(len(COMPETITIONS),45)
+        self.assertEqual(len({code for code,_ in COMPETITIONS.values()}),len(COMPETITIONS))
+        self.assertTrue(league_matches({"slug":"england-womens-super-league"},COMPETITIONS["Women's Super League"][1]))
+        self.assertTrue(league_matches({"slug":"usa-nwsl"},COMPETITIONS["NWSL"][1]))
+        self.assertTrue(league_matches({"slug":"japan-j1-league"},COMPETITIONS["J1 League"][1]))
+        self.assertTrue(league_matches({"slug":"iceland-besta-deild"},COMPETITIONS["Iceland Besta deild"][1]))
+        self.assertFalse(league_matches({"slug":"virtual-premier-league"},COMPETITIONS["Premier League"][1]))
         self.assertTrue(league_matches({"slug":"england-premier-league"},COMPETITIONS["Premier League"][1]))
         self.assertFalse(league_matches({"slug":"england-premier-league-women"},COMPETITIONS["Premier League"][1]))
         self.assertFalse(league_matches({"slug":"usa-mls"},COMPETITIONS["Premier League"][1]))
