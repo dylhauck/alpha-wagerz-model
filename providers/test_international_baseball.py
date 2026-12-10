@@ -39,4 +39,16 @@ class InternationalBaseballTests(unittest.TestCase):
         self.assertEqual(settled["straight:moneyline"][0]["grade"],"win")
     def test_missing_model(self):
         self.assertEqual(candidates(dict(self.game(1),model=None)),[])
+    def test_timeout_retries(self):
+        from unittest.mock import patch
+        from providers.international_baseball import get
+        with patch.dict("os.environ",{"ODDS_API_IO_KEY":"test"}), patch("providers.international_baseball.time.sleep"), patch("providers.international_baseball.api.api_get",side_effect=[TimeoutError("read"),TimeoutError("read"),[]]) as fetch:
+            self.assertEqual(get("events",league="test"),[])
+            self.assertEqual(fetch.call_count,3)
+    def test_no_retry_on_auth_error(self):
+        from unittest.mock import patch
+        from providers.international_baseball import get
+        with patch.dict("os.environ",{"ODDS_API_IO_KEY":"test"}), patch("providers.international_baseball.api.api_get",side_effect=RuntimeError("HTTP 401: unauthorized")) as fetch:
+            with self.assertRaises(RuntimeError):get("events")
+            self.assertEqual(fetch.call_count,1)
 if __name__=="__main__":unittest.main()

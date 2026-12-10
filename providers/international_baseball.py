@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from collections import defaultdict
 from zoneinfo import ZoneInfo
-import json, os, math, re
+import json, os, math, re, time
 from providers.ncaa import update as shared
 from providers.ncaa.baseball import team_block
 from providers.nba import nba_live_markets as api
@@ -38,7 +38,15 @@ def rows(p):
             if isinstance(p.get(k),list):return p[k]
     raise ValueError("Unexpected provider list schema")
 def get(endpoint,**params):
-    return api.api_get(endpoint,{"apiKey":os.environ["ODDS_API_IO_KEY"],**params})
+    for attempt in range(3):
+        try:
+            return api.api_get(endpoint,{"apiKey":os.environ["ODDS_API_IO_KEY"],**params})
+        except (TimeoutError, ConnectionError, RuntimeError) as exc:
+            retryable=isinstance(exc,(TimeoutError,ConnectionError)) or str(exc).startswith(("Network error:", "HTTP 429:", "HTTP 500:", "HTTP 502:", "HTTP 503:", "HTTP 504:"))
+            if not retryable or attempt==2:raise
+            print("Retrying",endpoint,params.get("league",""),"attempt",attempt+2,flush=True)
+            time.sleep(2**attempt)
+
 def event(e,label,slug):
     if not isinstance(e,dict):return None
     a,h=e.get("away"),e.get("home")
@@ -141,19 +149,32 @@ def run():
     old={}
     path=DEST/"history.json"
     if path.exists():old={g["game_id"]:g for g in json.loads(path.read_text())["games"] if not excluded_league(g.get("league")) and not excluded_league(g.get("league_slug"))}
-    pending={};history=dict(old)
+    pending={};history=dict(old);coverage={}
     for slug,label in leagues.items():
-        start=max(datetime(2025,12,1).date(),today-timedelta(days=14 if any(g["league_slug"]==slug for g in old.values()) else 730))
-        while start<=today:
-            end=min(start+timedelta(days=29),today)
-            batch=rows(get("historical/events",sport="baseball",league=slug,**{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"}))
-            for e in batch:
-                g=final(e,event(e,label,slug),now)
-                if g and league_name(e.get("league"))==label and e["league"].get("slug")==slug:history[g["game_id"]]=g
-            start=end+timedelta(days=1)
-        for e in rows(get("events",sport="baseball",league=slug,status="pending",**{"from":now.astimezone(timezone.utc).isoformat(),"to":(now+timedelta(days=30)).astimezone(timezone.utc).isoformat()})):
-            g=event(e,label,slug)
-            if g and league_name(e.get("league"))==label and e["league"].get("slug")==slug and e.get("status")=="pending" and datetime.fromisoformat(g["game_datetime_utc"])>now:pending[g["game_id"]]=g
+        coverage[slug]={"history":"ok","schedule":"ok"}
+        try:
+            start=max(datetime(2025,12,1).date(),today-timedelta(days=14 if any(g["league_slug"]==slug for g in old.values()) else 730))
+            while start<=today:
+                end=min(start+timedelta(days=29),today)
+                batch=rows(get("historical/events",sport="baseball",league=slug,**{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"}))
+                for e in batch:
+                    g=final(e,event(e,label,slug),now)
+                    if g and league_name(e.get("league"))==label and e["league"].get("slug")==slug:history[g["game_id"]]=g
+                start=end+timedelta(days=1)
+        except (TimeoutError, ConnectionError, RuntimeError, ValueError) as exc:
+            coverage[slug]["history"]="unavailable"
+            print("::warning::Baseball historical refresh failed:",slug,type(exc).__name__,flush=True)
+        fresh={}
+        try:
+            for e in rows(get("events",sport="baseball",league=slug,status="pending",**{"from":now.astimezone(timezone.utc).isoformat(),"to":(now+timedelta(days=30)).astimezone(timezone.utc).isoformat()})):
+                g=event(e,label,slug)
+                if g and league_name(e.get("league"))==label and e["league"].get("slug")==slug and e.get("status")=="pending" and datetime.fromisoformat(g["game_datetime_utc"])>now:fresh[g["game_id"]]=g
+            pending.update(fresh)
+        except (TimeoutError, ConnectionError, RuntimeError, ValueError) as exc:
+            coverage[slug]["schedule"]="unavailable"
+            print("::warning::Baseball schedule refresh failed:",slug,type(exc).__name__,flush=True)
+    if not any(v["schedule"]=="ok" for v in coverage.values()):
+        raise RuntimeError("All international baseball schedules failed; retain previous R2 publication")
     games=sorted(pending.values(),key=lambda g:g["game_datetime_utc"])
     finals=sorted(history.values(),key=lambda g:g["game_datetime_utc"])
     shared.CONFIG["international-baseball"]={"window":25,"periods":{}}
@@ -191,12 +212,13 @@ def run():
         t["seasons"]={str(y):team_block([{"away_id":g["away_team_id"],"home_id":g["home_team_id"],"away_runs":g["away_runs"],"home_runs":g["home_runs"]} for g in finals if g["season"]==str(y)],tid) for y in (today.year,today.year-1)}
     future=next((g["game_date"] for g in games if g["game_date"]>today.isoformat()),None)
     previous=max((g["game_date"] for g in archive.values() if g.get("result")),default=None)
-    data={"generated_at":now.isoformat(),"current_season":today.year,"last_season":today.year-1,"leagues":leagues,"validation":validation,"teams":list(teams.values()),"current":[g for g in games if g["game_date"]==today.isoformat()],"next":[g for g in games if g["game_date"]==future],"previous":[g for g in archive.values() if g.get("result") and g["game_date"]==previous]}
+    data={"coverage":coverage,"generated_at":now.isoformat(),"current_season":today.year,"last_season":today.year-1,"leagues":leagues,"validation":validation,"teams":list(teams.values()),"current":[g for g in games if g["game_date"]==today.isoformat()],"next":[g for g in games if g["game_date"]==future],"previous":[g for g in archive.values() if g.get("result") and g["game_date"]==previous]}
     # Freeze the exact displayed ticket groups once per league/date selection.
     ticket_path=DEST/"tickets.json"
     stored=json.loads(ticket_path.read_text()) if ticket_path.exists() else {}
     results={gid:{"away_runs":g["away_runs"],"home_runs":g["home_runs"]} for gid,g in history.items()}
     data["picks"]={}
+    valid_ids=set(history)|set(pending)|set(archive)
     for slate in ("current","next","previous"):
         data["picks"][slate]={}
         for label in ["All",*sorted(set(leagues.values())|{g["league"] for g in finals})]:
@@ -205,7 +227,7 @@ def run():
             key=str(date)+":"+label
             if slate!="previous" and date:
                 stored.setdefault(key,tickets(subset))
-            groups={category:[ticket for ticket in ts if all(not excluded_league(l.get("league")) and l.get("game_id") in (history.keys() | pending.keys() | archive.keys()) for l in ticket["legs"])] for category,ts in stored.get(key,{}).items()}
+            groups={category:[ticket for ticket in ts if all(not excluded_league(l.get("league")) and l.get("game_id") in valid_ids for l in ticket["legs"])] for category,ts in stored.get(key,{}).items()}
             if key in stored:stored[key]=groups
             data["picks"][slate][label]=settle_tickets(groups,results) if slate=="previous" else groups
     save(ticket_path,stored)
