@@ -8,18 +8,18 @@ from providers.ncaa import update as shared
 from providers.nba import nba_live_markets as api
 from providers.bookmakers import configured_books
 from providers.odds_bulk import fetch_many
+from providers.international_competitions import excluded_age_or_amateur, competition_name, basketball_gender
 
 ROOT=Path(__file__).resolve().parents[1]
 DEST=ROOT.parent/"alpha-wagerz-web/public/data/international/basketball"
 PERIODS=("Full Game","Q1","Q2","Q3","Q4","1H","2H")
 def eligible(row):
     if not isinstance(row,dict) or not row.get("slug") or not row.get("name"):return False
+    if any(excluded_age_or_amateur(row.get(k)) for k in ("slug","name")):return False
     s=re.sub(r"[^a-z0-9]","",str(row["slug"]).lower())
     n=re.sub(r"[^a-z0-9]","",str(row["name"]).lower())
     return not any(v.startswith(("usa","unitedstates")) or any(x in v for x in ("virtual","esports","simulated","ebasketball","ncaa","collegebasketball","nbagleague")) or v in ("nba","wnba","nbaplayoffs","wnbaplayoffs") for v in (s,n))
-def gender(row):
-    v=(str(row.get("name",""))+" "+str(row.get("slug",""))).lower()
-    return "Women" if re.search(r"women|female|femen|femin|frauen|damen|ladies|wcba|wkbl|wnbl|wleague|w-league|womens|w-basketball",v) else "Men" if re.search(r"\bmen\b|\bmale\b",v) else "Unknown"
+def gender(row):return basketball_gender(row)
 def pair(v):
     if not isinstance(v,dict):return None
     a,h=(v.get(k) for k in ("away","home"))
@@ -63,7 +63,7 @@ def observed_tables(teams,year):
     groups=defaultdict(list)
     for t in teams.values():
         z=t["seasons"].get(str(year))
-        if z and z["games"]:groups[t["league_slug"]].append((t,z))
+        if z and z["games"]:groups[(t["gender"],t["league"])].append((t,z))
     for group in groups.values():
         group.sort(key=lambda x:(-x[1]["win_pct"],-(x[1]["points_g"]-x[1]["allowed_g"]),x[0]["team_name"]))
         previous=None;rank=0
@@ -79,9 +79,15 @@ def read(name,default):
 def run():
     now=datetime.now(shared.CT);today=now.date();day=today.isoformat()
     catalog=rows(get("leagues",sport="basketball",all="true"))
-    leagues={x["slug"]:{"name":x["name"],"gender":gender(x)} for x in catalog if eligible(x)}
+    leagues={x["slug"]:{"name":competition_name(x["name"]),"gender":gender(x)} for x in catalog if eligible(x)}
     if not leagues:raise RuntimeError("No eligible international basketball competitions")
     history=read("history.json",{});archive=read("archive.json",{});pending={};coverage={}
+    def normalize_game(g):
+        meta=leagues[g["league_slug"]];g["league"]=meta["name"];g["gender"]=meta["gender"]
+        for side in ("away","home"):g[side+"_team_id"]=meta["gender"]+":"+meta["name"]+":"+shared.norm(g[side+"_name"])
+        return g
+    history={k:normalize_game(g) for k,g in history.items() if g.get("league_slug") in leagues}
+    archive={k:normalize_game(g) for k,g in archive.items() if g.get("league_slug") in leagues}
     for slug,meta in leagues.items():
         label=meta["name"];local={};upcoming={}
         try:
@@ -91,12 +97,12 @@ def run():
                 for e in rows(get("historical/events",sport="basketball",league=slug,**{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"})):
                     g=event(e,label,slug);sc=scores(e)
                     if g and sc and (e.get("league") or {}).get("slug")==slug and datetime.fromisoformat(g["game_datetime_utc"])<now:
-                        g.update(scores=sc,gender=meta["gender"],away_team_id=slug+":"+shared.norm(g["away_name"]),home_team_id=slug+":"+shared.norm(g["home_name"]));local[g["game_id"]]=attach_metadata(g,e)
+                        g.update(scores=sc,gender=meta["gender"],away_team_id=slug+":"+shared.norm(g["away_name"]),home_team_id=slug+":"+shared.norm(g["home_name"]));local[g["game_id"]]=normalize_game(attach_metadata(g,e))
                 start=end+timedelta(days=1)
             for e in rows(get("events",sport="basketball",league=slug,status="pending",**{"from":now.astimezone(timezone.utc).isoformat(),"to":(now+timedelta(days=14)).astimezone(timezone.utc).isoformat()})):
                 g=event(e,label,slug)
                 if g and (e.get("league") or {}).get("slug")==slug and e.get("status")=="pending" and datetime.fromisoformat(g["game_datetime_utc"])>now:
-                    g.update(gender=meta["gender"],away_team_id=slug+":"+shared.norm(g["away_name"]),home_team_id=slug+":"+shared.norm(g["home_name"]));upcoming[g["game_id"]]=attach_metadata(g,e)
+                    g.update(gender=meta["gender"],away_team_id=slug+":"+shared.norm(g["away_name"]),home_team_id=slug+":"+shared.norm(g["home_name"]));upcoming[g["game_id"]]=normalize_game(attach_metadata(g,e))
             history.update(local);pending.update(upcoming);coverage[slug]="ok"
         except Exception as exc:
             coverage[slug]="unavailable";print(slug,type(exc).__name__,flush=True)
@@ -108,10 +114,10 @@ def run():
     active={k:g for k,g in pending.items() if g["game_date"] in (day,next_day)}
     snapshots=fetch_many(active,lambda eid:get("odds",eventId=eid,bookmakers=",".join(books)),lambda ids:get("odds/multi",eventIds=",".join(ids),bookmakers=",".join(books)),workers=3) if active else {}
     by_league=defaultdict(list)
-    for g in history.values():by_league[g["league_slug"]].append(g)
+    for g in history.values():by_league[(g["gender"],g["league"])].append(g)
     forecasts={};validation={}
-    for slug in {g["league_slug"] for g in active.values()}:
-        forecasts[slug],validation[slug]=shared.train("international-basketball",[{"date":g["game_date"],"away":g["away_team_id"],"home":g["home_team_id"],"neutral":False,"scores":g["scores"]} for g in by_league[slug] if g["game_date"]<day])
+    for slug in {(g["gender"],g["league"]) for g in active.values()}:
+        forecasts[slug],validation[" | ".join(slug)]=shared.train("international-basketball",[{"date":g["game_date"],"away":g["away_team_id"],"home":g["home_team_id"],"neutral":False,"scores":g["scores"]} for g in by_league[slug] if g["game_date"]<day])
     for gid,g in active.items():
         full={};periods={};item=snapshots.get(gid,{})
         if isinstance(item,dict) and str(item.get("id",item.get("eventId","")))==gid and item.get("status") in (None,"pending"):
@@ -119,10 +125,10 @@ def run():
                 f,ps=api.parse_team(book,markets);full=api.merge_market(full,f)
                 for p,m in ps.items():
                     if p in PERIODS:periods[p]=api.merge_market(periods.get(p),m)
-        forecast=forecasts[g["league_slug"]]
+        forecast=forecasts[(g["gender"],g["league"])]
         g["projections"]={p:forecast(g["away_team_id"],g["home_team_id"],p,False) for p in PERIODS}
         g["markets"]={"Full Game":full,**periods};g["model"]=g["projections"]["Full Game"];g["market"]=full
-        prior=sorted([x for x in by_league[g["league_slug"]] if x["game_date"]<g["game_date"]],key=lambda x:x["game_datetime_utc"],reverse=True)
+        prior=sorted([x for x in by_league[(g["gender"],g["league"])] if x["game_date"]<g["game_date"]],key=lambda x:x["game_datetime_utc"],reverse=True)
         ids={g["away_team_id"],g["home_team_id"]}
         g["history"]=[x for x in prior if {x["away_team_id"],x["home_team_id"]}==ids][:10]
         g["recent_form"]={tid:[x for x in prior if tid in (x["away_team_id"],x["home_team_id"])][:5] for tid in ids}
@@ -154,8 +160,8 @@ def run():
     stored=read("tickets.json",{});feed["picks"]={}
     for slate in ("current","next","previous"):
         feed["picks"][slate]={}
-        for key in ("All","Men","Women",*leagues):
-            gs=[g for g in feed[slate] if key=="All" or key==g["gender"] or key==g["league_slug"]]
+        for key in ("All","Men","Women",*sorted({m["gender"]+":"+m["name"] for m in leagues.values()})):
+            gs=[g for g in feed[slate] if key=="All" or key==g["gender"] or key==g["gender"]+":"+g["league"]]
             if not gs:continue
             date=gs[0]["game_date"];k=date+":"+key
             if slate!="previous" and all(datetime.fromisoformat(g["game_datetime_utc"])>now for g in gs):stored[k]=tickets(gs)

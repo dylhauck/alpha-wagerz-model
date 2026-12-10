@@ -9,6 +9,7 @@ from providers.ncaa.baseball import team_block
 from providers.nba import nba_live_markets as api
 from providers.bookmakers import configured_books
 from providers.odds_bulk import fetch_many
+from providers.international_competitions import excluded_age_or_amateur, competition_name
 
 CT=ZoneInfo("America/Chicago")
 ROOT=Path(__file__).resolve().parents[1]
@@ -16,7 +17,7 @@ DEST=ROOT.parent/"alpha-wagerz-web/public/data/international/baseball"
 def norm(s): return re.sub(r"[^a-z0-9]","",str(s or "").lower())
 def excluded_league(value):
     n=norm(value)
-    return n.startswith(("usa","unitedstates","usamilb")) or any(x in n for x in ("virtual","esports","simulated","ebaseball","mlb","milb","minorleague","ncaa","college","university","majorleaguebaseball","triplea","doublea","higha","singlea","complexleague","appalachianleague","northwoodsleague","arizonafallleague"))
+    return excluded_age_or_amateur(value) or n.startswith(("usa","unitedstates","usamilb")) or any(x in n for x in ("virtual","esports","simulated","ebaseball","mlb","milb","minorleague","ncaa","college","university","majorleaguebaseball","triplea","doublea","higha","singlea","complexleague","appalachianleague","northwoodsleague","arizonafallleague"))
 
 def league_name(row):
     if not isinstance(row,dict):return None
@@ -30,7 +31,7 @@ def league_name(row):
     name=str(row.get("name") or "").strip()
     if not slug or not name:return None
     if any(x in n for n in names for x in ("virtual","esports","simulated","ebaseball","mlb","ncaabaseball","collegebaseball","majorleaguebaseball")):return None
-    return name
+    return competition_name(name)
 def rows(p):
     if isinstance(p,list):return p
     if isinstance(p,dict):
@@ -149,6 +150,9 @@ def run():
     old={}
     path=DEST/"history.json"
     if path.exists():old={g["game_id"]:g for g in json.loads(path.read_text())["games"] if not excluded_league(g.get("league")) and not excluded_league(g.get("league_slug"))}
+    for g in old.values():
+        g["league"]=leagues.get(g["league_slug"],competition_name(g["league"]))
+        for side in ("away","home"):g[side+"_team_id"]=g["league"]+":"+norm(g[side+"_name"])
     pending={};history=dict(old);coverage={}
     for slug,label in leagues.items():
         coverage[slug]={"history":"ok","schedule":"ok"}
@@ -200,6 +204,7 @@ def run():
     archive_path=DEST/"archive.json"
     archived=json.loads(archive_path.read_text()).get("games",[]) if archive_path.exists() else []
     archive={g["game_id"]:g for g in archived if not excluded_league(g.get("league")) and not excluded_league(g.get("league_slug"))}
+    for g in archive.values():g["league"]=leagues.get(g["league_slug"],competition_name(g["league"]))
     for g in games:
         if g["model"] and g["market"]:archive.setdefault(g["game_id"],g)
     for gid,g in archive.items():

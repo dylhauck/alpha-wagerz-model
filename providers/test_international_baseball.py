@@ -13,6 +13,9 @@ class InternationalBaseballTests(unittest.TestCase):
             self.assertIsNone(league_name({"slug":name.lower().replace(" ","-"),"name":name}))
         self.assertEqual(league_name({"slug":"venezuela-lvbp","name":"Venezuela - LVBP"}),"Venezuela - LVBP")
         self.assertEqual(league_name({"slug":"international-world-baseball-classic"}),"World Baseball Classic")
+    def test_youth_and_phase(self):
+        self.assertIsNone(league_name({"slug":"international-u18","name":"International - U18 World Cup"}))
+        self.assertEqual(league_name({"slug":"venezuela-lvbp-playoffs","name":"Venezuela - LVBP, Playoffs"}),"Venezuela - LVBP")
     def test_final(self):
         e={"id":1,"date":"2025-04-01T10:00:00Z","away":"A","home":"B","status":"settled","scores":{"away":3,"home":4}}
         g=event(e,"NPB","japan-npb")
