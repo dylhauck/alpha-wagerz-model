@@ -6,3 +6,15 @@ class BoxingTests(unittest.TestCase):
         self.assertEqual(result(e,parse(e))["method"],"KO/TKO")
         self.assertIsNone(result(dict(e,winner=None),parse(e)))
         self.assertFalse(eligible({"league":{"name":"Amateur Boxing"}}))
+
+    def test_history_requires_league(self):
+        from unittest.mock import patch
+        from providers import international_boxing as boxing
+        calls=[]
+        def get(endpoint,**params):
+            calls.append((endpoint,params))
+            if endpoint=="leagues":return [{"slug":"professional-boxing","name":"Professional Boxing"}]
+            if endpoint=="historical/events":self.assertEqual(params["league"],"professional-boxing")
+            return []
+        with patch.object(boxing,"get",side_effect=get),patch.object(boxing,"read",side_effect=lambda n,d:d),patch.object(boxing,"save"),patch.object(boxing,"configured_books",return_value=[]):boxing.run()
+        self.assertTrue(any(e=="historical/events" for e,p in calls))

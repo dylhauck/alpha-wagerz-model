@@ -92,13 +92,26 @@ def read(name,default):
 def run():
     now=datetime.now(timezone.utc);day=now.astimezone(CT).date().isoformat()
     hist=read("history.json",{})
-    start=max(datetime(2025,12,1,tzinfo=timezone.utc),now-timedelta(days=14 if hist else 365))
-    while start<now:
-        end=min(start+timedelta(days=30),now)
-        for e in rows(get("historical/events",sport="boxing",**{"from":start.isoformat(),"to":end.isoformat()})):
-            f=result(e,parse(e))
-            if f and datetime.fromisoformat(f["scheduled_time"])<now:hist[f["id"]]=f
-        start=end
+    catalog=rows(get("leagues",sport="boxing",all="true"))
+    leagues={x["slug"] for x in catalog if isinstance(x,dict) and x.get("slug") and eligible({"league":x})}
+    if not leagues:raise RuntimeError("No eligible boxing leagues in provider catalog")
+    print("Boxing league slugs:",sorted(leagues),flush=True)
+    coverage={}
+    for slug in sorted(leagues):
+        start=max(datetime(2025,12,1,tzinfo=timezone.utc),now-timedelta(days=14 if any(f.get("league_slug")==slug for f in hist.values()) else 365))
+        try:
+            while start<now:
+                end=min(start+timedelta(days=30),now)
+                for e in rows(get("historical/events",sport="boxing",league=slug,**{"from":start.isoformat(),"to":end.isoformat()})):
+                    if not isinstance(e,dict):continue
+                    f=result(e,parse(e))
+                    if f and datetime.fromisoformat(f["scheduled_time"])<now:hist[f["id"]]={**f,"league_slug":slug}
+                start=end
+            coverage[slug]="ok"
+        except (RuntimeError,TimeoutError,ValueError) as exc:
+            if str(exc).startswith(("HTTP 429:","HTTP 401:","HTTP 403:")):raise
+            coverage[slug]="unavailable"
+            print("::warning::Boxing history unavailable",slug,type(exc).__name__,flush=True)
     upcoming={}
     for e in rows(get("events",sport="boxing",status="pending",**{"from":now.isoformat(),"to":(now+timedelta(days=60)).isoformat()})):
         f=parse(e)
@@ -122,7 +135,7 @@ def run():
         if gid in hist:previous[f["date"]].append({**f,"status":"final","winner":hist[gid]["winner"]})
     def events(groups):return [{"id":d,"name":"International Boxing · "+d,"date":d,"fights":sorted(fs,key=lambda f:f["scheduled_time"])} for d,fs in sorted(groups.items())]
     stamp=now.isoformat()
-    for name,payload in (("history.json",hist),("archive.json",archive),("events.json",{"updated_at":stamp,"events":events(cards),"model":status}),("previous.json",{"events":events(previous)}),("fighters.json",{"fighters":list(fighters.values())}),("rankings.json",{"rankings":[p for p in fighters.values() if p["rating"] is not None]})):
+    for name,payload in (("history.json",hist),("archive.json",archive),("events.json",{"updated_at":stamp,"events":events(cards),"model":status,"history_coverage":coverage}),("previous.json",{"events":events(previous)}),("fighters.json",{"fighters":list(fighters.values())}),("rankings.json",{"rankings":[p for p in fighters.values() if p["rating"] is not None]})):
         save(DEST/name,payload)
     print("Boxing verified history",len(hist),"upcoming",len(upcoming),"model",status,flush=True)
 if __name__=="__main__":run()
