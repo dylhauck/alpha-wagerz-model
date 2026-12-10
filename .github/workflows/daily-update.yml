@@ -19,13 +19,13 @@ jobs:
   sport-update:
     name: ${{ matrix.sport }} update
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.sport == 'mlb' && 180 || matrix.sport == 'international-soccer' && 90 || 40 }}
+    timeout-minutes: ${{ matrix.sport == 'mlb' && 180 || startsWith(matrix.sport, 'international-') && 90 || 40 }}
     strategy:
       fail-fast: false
       # Limit concurrent providers on the shared Odds-API.io account.
       max-parallel: 3
       matrix:
-        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls, international-baseball, international-soccer]
+        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls, international-baseball, international-soccer, international-basketball]
     env:
       SPORT: ${{ matrix.sport }}
       ALPHA_WAGERZ_STRICT_SPORT: '1'
@@ -76,12 +76,12 @@ jobs:
           cache-dependency-path: ${{ matrix.sport == 'mls' && 'requirements.txt' || 'alpha-wagerz-model/requirements.txt' }}
 
       - name: Install core Python dependencies
-        if: ${{ !startsWith(matrix.sport, 'ncaa-') && matrix.sport != 'mls' && matrix.sport != 'international-baseball' && matrix.sport != 'international-soccer' }}
+        if: ${{ !startsWith(matrix.sport, 'ncaa-') && matrix.sport != 'mls' && !startsWith(matrix.sport, 'international-') }}
         working-directory: alpha-wagerz-model
         run: python -m pip install -r requirements.txt
 
       - name: Install NCAA and MLS dependencies
-        if: ${{ startsWith(matrix.sport, 'ncaa-') || matrix.sport == 'mls' || matrix.sport == 'international-baseball' || matrix.sport == 'international-soccer' }}
+        if: ${{ startsWith(matrix.sport, 'ncaa-') || matrix.sport == 'mls' || startsWith(matrix.sport, 'international-') }}
         run: python -m pip install pandas numpy pyarrow requests python-dotenv scipy
 
       - name: Restore latest published sport data
@@ -438,6 +438,13 @@ jobs:
                   m = g['model']
                   if m: assert abs(m['away_win_probability'] + m['home_win_probability'] - 100) < .001
           PY
+
+      - name: Run International Basketball
+        if: matrix.sport == 'international-basketball'
+        working-directory: alpha-wagerz-model
+        run: |
+          python -m unittest providers.test_international_basketball
+          python -u -m providers.international_basketball
 
       - name: Run International Baseball and validate feed
         if: matrix.sport == 'international-baseball'
