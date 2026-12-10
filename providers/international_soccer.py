@@ -326,7 +326,11 @@ def refresh_slate_tickets(stored,day,games,now,stamp):
     started=len(pending)!=len(games)
     if started and any(previous.values()):return previous
     fresh=ticket_groups([p for g in pending for p in g.get("picks",[])])
-    if started and not any(fresh.values()):return previous or fresh
+    if started and not any(fresh.values()):
+        # Empty generated category groups must not diverge from the saved slate.
+        # Preserve any existing snapshot; otherwise persist the exact empty groups.
+        if day not in stored:stored[day]=fresh
+        return stored[day]
     # Replace incomplete early snapshots once real data arrives. Do not erase
     # an already published slate when the entire odds source briefly fails.
     if not any(fresh.values()) and any(previous.values()):return previous

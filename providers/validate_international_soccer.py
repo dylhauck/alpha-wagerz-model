@@ -24,7 +24,8 @@ def validate():
                     probs=[model[k] for k in ("away_win_probability","draw_probability","home_win_probability")]
                     assert all(0<=p<=1 for p in probs) and abs(sum(probs)-1)<.00001
             groups=feed["ticket_groups"]
-            if slate!="previous":assert groups==stored.get(feed["slate_date"],{})
+            if slate!="previous":
+                assert groups==stored.get(feed["slate_date"],{}), f"{label} {slate} {feed['slate_date']}: ticket groups differ from archive"
             for category,tickets in groups.items():
                 assert len(tickets)<=6
                 for ticket in tickets:

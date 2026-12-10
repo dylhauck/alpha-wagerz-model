@@ -82,6 +82,20 @@ class AlphaPicksRefreshTests(unittest.TestCase):
         games[0]["state"]="in"
         games[1]["picks"]=[]
         self.assertEqual(refresh_slate_tickets(stored,day,games,now,update.stamp),fresh)
+    def test_started_slate_without_qualifying_picks_matches_archive(self):
+        from datetime import datetime,timezone
+        from providers.international_soccer import refresh_slate_tickets
+        day="2026-12-12"
+        now=datetime(2026,12,12,18,tzinfo=timezone.utc)
+        games=[{"game_id":"1","state":"in","game_datetime_utc":day+"T17:00:00Z","picks":[]},
+               {"game_id":"2","state":"pre","game_datetime_utc":day+"T20:00:00Z","picks":[]}]
+        stored={}
+        groups=refresh_slate_tickets(stored,day,games,now,update.stamp)
+        self.assertEqual(groups,stored[day])
+        self.assertFalse(any(groups.values()))
+        self.assertEqual(refresh_slate_tickets(stored,day,games,now,update.stamp),groups)
+        stored={day:{}}
+        self.assertEqual(refresh_slate_tickets(stored,day,games,now,update.stamp),stored[day])
     def test_alternate_lines_and_combo_settlement(self):
         from providers.international_soccer import alternate_full_game_lines
         quotes=alternate_full_game_lines(update,"FanDuel",[{"name":"Totals","odds":[{"hdp":2.5,"over":"1.90","under":"2.0"},{"hdp":3.5,"over":"3.0","under":"1.4"},{"hdp":3,"over":"2.0","under":"2.0"}]}])
