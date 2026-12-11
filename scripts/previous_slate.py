@@ -20,7 +20,7 @@ SPORTS = {
     "nhl": ("hockey/nhl", "projections.json"),
     "mlb": ("baseball/mlb", "game_projections.json"),
     "ncaa-basketball": ("basketball/mens-college-basketball", "betting_projections.json"),
-    "ncaa-football": ("football/college-football", "betting_projections.json"),
+    "ncaa-football": ("football/college-football", "game_projections.json"),
     "ncaa-baseball": ("baseball/college-baseball", "betting_projections.json"),
     "mls": ("soccer/usa.1", "slate.json"),
     "ufc": ("mma/ufc", "events.json"),
@@ -29,6 +29,7 @@ FILES = (
     "slate.json", "all_games.json", "betting_projections.json", "game_projections.json",
     "projections.json", "team_projections.json", "period_projections.json", "period_markets.json", "live_team_markets.json", "market.json",
     "market_lines.json", "player_props.json", "player_prop_markets.json",
+    "odds.json",
     "player_projections.json", "first_basket.json", "first_basket_markets.json",
     "anytime_goals.json", "touchdown_projections.json", "hr_targets.json", "events.json",
 )
@@ -63,7 +64,7 @@ def stamp(value):
         return None
 
 def start_time(row):
-    for key in ("game_datetime_utc", "start_time_utc", "commence_time", "session_start_time", "startTimeUTC", "gameDate"):
+    for key in ("game_datetime_utc", "start_time_utc", "commence_time", "session_start_time", "startTimeUTC", "gameDate", "scheduled_time"):
         t = stamp(row.get(key))
         if t is not None:
             return t
@@ -223,6 +224,9 @@ def period_selections(raw, away, home, sport):
 def match_final(game, events, sport):
     # Exact event ID first, otherwise require unique team pairing on the archived date.
     away, home = game["away"], game["home"]
+    schedule=next(iter(game.get("feeds",{}).get("slate.json",{}).get("games",[])),{})
+    projection=game.get("projection",{})
+    team_ids={side:str(schedule.get(side+"_team_id") or projection.get(side+"_team_id") or "") for side in ("away","home")}
     archived_id = game["id"].removeprefix("espn:")
     found = []
     for e in events:
@@ -236,7 +240,11 @@ def match_final(game, events, sport):
             def aliases(team):
                 return {normalize(team.get(k)) for k in ("abbreviation","displayName","shortDisplayName","name") if team.get(k)}
             exact = str(e.get("id"))==archived_id or str(c.get("id"))==archived_id
-            paired = normalize(away) in aliases(aid) and normalize(home) in aliases(hid)
+            paired = all(
+                normalize(name) in aliases(team)
+                or bool(team_ids[side] and team_ids[side]==str(team.get("id")))
+                for side,name,team in (("away",away,aid),("home",home,hid))
+            )
             # Even exact identifiers must agree with the archived team labels.
             if not paired:
                 continue
@@ -367,10 +375,9 @@ def capture(root, sport, now):
             if not away or not home:
                 continue
             day = start.astimezone(CT).date().isoformat()
-            # Immutable first verified pre-start snapshot for each match.
+            # Preserve the first snapshot and separately retain a coherent, newer
+            # pre-start snapshot when it includes additional available markets.
             bucket = days.setdefault(day,{})
-            if ident in bucket:
-                continue
             raw = {}
             for name,payload in feeds.items():
                 matched = [r for r in rows(payload) if gid(r)==ident]
@@ -389,9 +396,32 @@ def capture(root, sport, now):
                     prob = number(p.get("probability"))
                     if name and prob is not None:
                         baskets.append({"label":str(name)+" · First Basket","category":"First Basket","probability":prob/100 if prob>1 else prob,"status":"pending"})
-            bucket[ident]={"id":ident,"away":away,"home":home,"start":start.isoformat(),
+            snapshot={"id":ident,"away":away,"home":home,"start":start.isoformat(),
                            "captured_at":now.isoformat(),"projection":row,"feeds":raw,
                            "selections":prediction_rows(row,sport)+baskets+period_selections(raw,away,home,sport)}
+            prior=bucket.get(ident)
+            if prior is None:
+                bucket[ident]=snapshot
+            elif not prior.get("result") and prior.get("away")==away and prior.get("home")==home:
+                old=prior.get("latest_pregame",prior)
+                old_stamp=stamp(old.get("captured_at"))
+                def coverage(feeds):
+                    out=set()
+                    for name,payload in feeds.items():
+                        if name=="projection":continue
+                        for item in rows(payload):
+                            for k in ("full_game","periods","markets","moneyline","spread","total","game_total","team_totals"):
+                                value=item.get(k)
+                                if isinstance(value,dict):
+                                    out.update((name,k,sub) for sub,v in value.items() if v is not None and v!={})
+                                elif value is not None:
+                                    out.add((name,k,"value"))
+                    return out
+                # Never replace the richer snapshot with empty market feeds.
+                if (old_stamp is not None and old_stamp<now and
+                    set(old.get("feeds",{}))<=set(raw) and
+                    coverage(old.get("feeds",{}))<=coverage(raw)):
+                    prior["latest_pregame"]=snapshot
     # Grade only archived days before today; never substitute current projections.
     today = now.astimezone(CT).date().isoformat()
     past = sorted((d for d in days if d<today),reverse=True)
@@ -417,6 +447,8 @@ def capture(root, sport, now):
                 pass
             g["result"]=final
             for p in g["selections"]:
+                p["status"]=grade_selection(p["label"],g,sport,p.get("period"))
+            for p in g.get("latest_pregame",{}).get("selections",[]):
                 p["status"]=grade_selection(p["label"],g,sport,p.get("period"))
     completed = next((day for day in past if any(g.get("result") for g in days[day].values())),None)
     previous=completed or (past[0] if past else None)
