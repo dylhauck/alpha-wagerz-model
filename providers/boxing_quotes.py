@@ -1,6 +1,7 @@
 """Parse explicitly identified boxing sportsbook selections without guessing settlement."""
 import math
 import re
+from statistics import median
 
 
 def parse_quotes(f, item, books, *, american, bookmaker_items, market_name, market_rows, norm):
@@ -85,7 +86,7 @@ def parse_quotes(f, item, books, *, american, bookmaker_items, market_name, mark
                         continue
                     # Exact participant names only, with longest match first.
                     # Numbered participants require separately verified mapping.
-                    names = sorted([(norm(f['fighter_'+s]),f['fighter_'+s]) for s in ('a','b')],key=lambda x:-len(x[0]))
+                    names = sorted({(norm(alias),f['fighter_'+s]) for s in ('a','b') for alias in (f['fighter_'+s],f.get('fighter_'+s+'_market_name',f['fighter_'+s]))},key=lambda x:-len(x[0]))
                     matched = [(k,name) for k,name in names if k and token.startswith(k)]
                     name,suffix = (matched[0][1],token[len(matched[0][0]):]) if matched and (len(matched)==1 or len(matched[0][0])>len(matched[1][0])) else (None,'')
                     if name:
@@ -113,3 +114,79 @@ def parse_quotes(f, item, books, *, american, bookmaker_items, market_name, mark
                             pick = name+' wins in round '+str(rnd)
                             add('round',pick,price,f.get('round_probabilities',{}).get(pick))
     return out
+
+
+def market_consensus(f,quotes):
+    """Same-book normalized implied probabilities, not Alpha predictions."""
+    pairs={}
+    for q in quotes:
+        if q.get("type")!="moneyline":continue
+        book=q.get("bookmaker")
+        pick=q.get("pick")
+        if not book:continue
+        kind="two_way" if pick.endswith(" (2-way)") else "three_way"
+        sides={f["fighter_a"]+" ML"+(" (2-way)" if kind=="two_way" else ""):"a",
+               f["fighter_b"]+" ML"+(" (2-way)" if kind=="two_way" else ""):"b"}
+        if kind=="three_way":sides["Draw"]="draw"
+        side=sides.get(pick)
+        if not side:continue
+        price=q["odds"]
+        if abs(price)<100:continue
+        p=100/(price+100) if price>0 else -price/(100-price)
+        pairs.setdefault((book,kind),{}).setdefault(side,set()).add(p)
+    groups={"two_way":[],"three_way":[]}
+    for (_,kind),sides in pairs.items():
+        keys=("a","b") if kind=="two_way" else ("a","b","draw")
+        if any(len(sides.get(k,set()))!=1 for k in keys):continue
+        vals=[next(iter(sides[k])) for k in keys]
+        groups[kind].append([v/sum(vals) for v in vals])
+    kind="three_way" if groups["three_way"] else "two_way"
+    samples=groups[kind]
+    if not samples:return None
+    values=[median(col) for col in zip(*samples)]
+    total=sum(values)
+    result={"a":values[0]/total,"b":values[1]/total,"books":len(samples),"kind":kind,
+            "source":"Normalized sportsbook moneylines; not Alpha model probabilities"}
+    if kind=="three_way":result["draw"]=values[2]/total
+    return result
+
+
+def recover_boxing_markets(upcoming,snapshots,books,get,bookmaker_items,market_name,market_rows,norm):
+    """Bounded, same-event filtered retrieval; retain original markets if unavailable."""
+    wanted="ML,Spread,Totals,Total Rounds,Fight to Go the Distance,Method of Victory,Round Betting"
+    def inventory(item):
+        return {(norm(book),norm(market_name(m))):len(list(market_rows(m)))
+                for book,ms in bookmaker_items(item,books) for m in ms if isinstance(m,dict)}
+    def families(item):
+        keys={name for _,name in inventory(item)}
+        return sum(bool(keys & group) for group in (
+            {"ml","moneyline","fightwinner","matchwinner"},
+            {"spread","handicap","fightspread","pointspread","pointhandicap","roundhandicap","roundspread"},
+            {"totalrounds","roundtotal","total","totals","overunder"},
+            {"fightdistance","goesthedistance","fightgoesthedistance","fighttogothedistance","distance"},
+            {"methodofvictory","winningmethod","winnermethod","methodofwin"},
+            {"roundbetting","winninground","roundofvictory","roundwinner"}))
+    active=sorted(upcoming,key=lambda eid:upcoming[eid]["scheduled_time"])
+    missing=[eid for eid in active if families(snapshots.get(eid,{}))<6][:30]
+    report={"requested":len(missing),"improved":0,"errors":[]}
+    if not books:return snapshots,report
+    for i in range(0,len(missing),10):
+        chunk=missing[i:i+10]
+        try:
+            payload=get("odds/multi",eventIds=",".join(chunk),bookmakers=",".join(books),markets=wanted)
+            if isinstance(payload,dict):payload=payload.get("data",payload.get("events",payload))
+            if isinstance(payload,dict):payload=list(payload.values())
+            if not isinstance(payload,list):raise ValueError("invalid odds response")
+            for item in payload:
+                if not isinstance(item,dict):continue
+                eid=str(item.get("id",item.get("eventId","")))
+                if eid not in chunk or item.get("status") not in (None,"pending"):continue
+                before=inventory(snapshots.get(eid,{}))
+                after=inventory(item)
+                if all(after.get(k,0)>=v for k,v in before.items()) and any(v>before.get(k,0) for k,v in after.items()):
+                    snapshots[eid]=item
+                    report["improved"]+=1
+        except (RuntimeError,ValueError,TimeoutError,ConnectionError) as exc:
+            report["errors"].append(type(exc).__name__)
+    report["families_by_event"]={str(n):sum(families(snapshots.get(eid,{}))==n for eid in active) for n in range(7)}
+    return snapshots,report

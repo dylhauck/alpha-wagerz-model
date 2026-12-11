@@ -16,7 +16,7 @@ class BoxingTests(unittest.TestCase):
             if endpoint=="leagues":return [{"slug":"professional-boxing","name":"Professional Boxing"}]
             if endpoint=="historical/events":self.assertEqual(params["league"],"professional-boxing")
             return []
-        with patch.object(boxing,"get",side_effect=get),patch.object(boxing,"read",side_effect=lambda n,d:d),patch.object(boxing,"save"),patch.object(boxing,"configured_books",return_value=[]):boxing.run()
+        with patch.object(boxing,"get",side_effect=get),patch.object(boxing,"read",side_effect=lambda n,d:d),patch.object(boxing,"save"),patch.object(boxing,"configured_books",return_value=[]),patch.object(boxing,"refresh_free",return_value=([],{})):boxing.run()
         self.assertTrue(any(e=="historical/events" for e,p in calls))
 
     def test_outcome_distribution(self):

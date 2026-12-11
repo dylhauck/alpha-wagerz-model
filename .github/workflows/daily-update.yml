@@ -445,7 +445,7 @@ jobs:
         if: matrix.sport == 'international-boxing'
         working-directory: alpha-wagerz-model
         run: |
-          python -m unittest providers.test_international_boxing
+          python -m unittest providers.test_international_boxing providers.test_boxing_projections providers.test_boxing_free
           python -u -m providers.international_boxing
 
       - name: Run International Basketball
