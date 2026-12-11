@@ -1,6 +1,669 @@
 {
-  "updated_at": "2026-12-08T20:14:17.975664+00:00",
+  "updated_at": "2026-12-11T20:14:51.302063+00:00",
   "events": {
+    "a1bf037613180253": [
+      {
+        "id": "87d213d3fe0bfe05",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Israel Adesanya",
+        "fighter_b": "Roman Kopylov",
+        "fighter_a_id": "1338e2c7480bdf9e",
+        "fighter_b_id": "9d83f6da776ff7d6",
+        "weight_class": "Middleweight Bout",
+        "method": "Decision - Unanimous",
+        "round": "5",
+        "time": "5:00",
+        "outcome": "l/w",
+        "winner_id": "9d83f6da776ff7d6",
+        "scheduled_rounds": 5,
+        "decision_margin": 5,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          114,
+          76
+        ],
+        "takedowns": [
+          0,
+          5
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "31241b65fa0fe5a4",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Ian Machado Garry",
+        "fighter_b": "Yaroslav Amosov",
+        "fighter_a_id": "442c9011034ae1fd",
+        "fighter_b_id": "f139d6836efd43dd",
+        "weight_class": "Welterweight Bout",
+        "method": "KO/TKO",
+        "round": "4",
+        "time": "3:48",
+        "outcome": "w/l",
+        "winner_id": "442c9011034ae1fd",
+        "scheduled_rounds": 5,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          50,
+          16
+        ],
+        "takedowns": [
+          0,
+          8
+        ],
+        "submission_attempts": [
+          2,
+          0
+        ]
+      },
+      {
+        "id": "c66e44b14d9e423e",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Luke Riley",
+        "fighter_b": "Gabriel Santos",
+        "fighter_a_id": "b1de86d835638319",
+        "fighter_b_id": "f2f140ce7532e327",
+        "weight_class": "Featherweight Bout",
+        "method": "Decision - Unanimous",
+        "round": "3",
+        "time": "5:00",
+        "outcome": "w/l",
+        "winner_id": "b1de86d835638319",
+        "scheduled_rounds": 3,
+        "decision_margin": 3,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          87,
+          52
+        ],
+        "takedowns": [
+          0,
+          4
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "9c85598e900044bd",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Levan Chokheli",
+        "fighter_b": "Islam Dulatov",
+        "fighter_a_id": "a69a7120cf26669d",
+        "fighter_b_id": "e803242fb2e41112",
+        "weight_class": "Welterweight Bout",
+        "method": "Decision - Split",
+        "round": "3",
+        "time": "5:00",
+        "outcome": "w/l",
+        "winner_id": "a69a7120cf26669d",
+        "scheduled_rounds": 3,
+        "decision_margin": 3,
+        "knockdowns": [
+          1,
+          0
+        ],
+        "strikes": [
+          64,
+          40
+        ],
+        "takedowns": [
+          3,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          1
+        ]
+      },
+      {
+        "id": "dc9ec2aea2e29241",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Mairon Santos",
+        "fighter_b": "Akbar Abdullaev",
+        "fighter_a_id": "480779d7f9a424d3",
+        "fighter_b_id": "24cb8f04de1310cb",
+        "weight_class": "Lightweight Bout",
+        "method": "KO/TKO",
+        "round": "2",
+        "time": "0:44",
+        "outcome": "w/l",
+        "winner_id": "480779d7f9a424d3",
+        "scheduled_rounds": 3,
+        "knockdowns": [
+          1,
+          0
+        ],
+        "strikes": [
+          12,
+          43
+        ],
+        "takedowns": [
+          0,
+          1
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "4f2e049d02f26379",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Magomed Tuchalov",
+        "fighter_b": "Ion Cutelaba",
+        "fighter_a_id": "bc5a51159ec2fdf2",
+        "fighter_b_id": "cd13728ae1151f46",
+        "weight_class": "Light Heavyweight Bout",
+        "method": "Decision - Split",
+        "round": "3",
+        "time": "5:00",
+        "outcome": "w/l",
+        "winner_id": "bc5a51159ec2fdf2",
+        "scheduled_rounds": 3,
+        "decision_margin": 1,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          34,
+          45
+        ],
+        "takedowns": [
+          3,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "0e287c6363802ad6",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Uran Satybaldiev",
+        "fighter_b": "Ivan Gnizditskiy",
+        "fighter_a_id": "02f484417a6fa69d",
+        "fighter_b_id": "057a241e4ba90c4d",
+        "weight_class": "Light Heavyweight Bout",
+        "method": "KO/TKO",
+        "round": "2",
+        "time": "4:03",
+        "outcome": "w/l",
+        "winner_id": "02f484417a6fa69d",
+        "scheduled_rounds": 3,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          34,
+          22
+        ],
+        "takedowns": [
+          4,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          1
+        ]
+      },
+      {
+        "id": "7cd50b27802ceefd",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Abdul Hussein",
+        "fighter_b": "Hecher Sosa",
+        "fighter_a_id": "0e6bc8d1d6c0ad90",
+        "fighter_b_id": "ec3bd30378d63dd1",
+        "weight_class": "Bantamweight Bout",
+        "method": "Decision - Unanimous",
+        "round": "3",
+        "time": "5:00",
+        "outcome": "w/l",
+        "winner_id": "0e6bc8d1d6c0ad90",
+        "scheduled_rounds": 3,
+        "decision_margin": 3,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          93,
+          65
+        ],
+        "takedowns": [
+          6,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "35d00e4a77a19584",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Mateusz Rebecki",
+        "fighter_b": "Elves Brener",
+        "fighter_a_id": "849c5d9979df5357",
+        "fighter_b_id": "48a9a128784d53d1",
+        "weight_class": "Lightweight Bout",
+        "method": "KO/TKO",
+        "round": "2",
+        "time": "4:01",
+        "outcome": "l/w",
+        "winner_id": "48a9a128784d53d1",
+        "scheduled_rounds": 3,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          13,
+          49
+        ],
+        "takedowns": [
+          2,
+          2
+        ],
+        "submission_attempts": [
+          0,
+          1
+        ]
+      },
+      {
+        "id": "c9ebf0a49e7c2d75",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Bruno Silva",
+        "fighter_b": "Jafel Filho",
+        "fighter_a_id": "294aa73dbf37d281",
+        "fighter_b_id": "65adf3856c4d9256",
+        "weight_class": "Flyweight Bout",
+        "method": "Submission",
+        "round": "1",
+        "time": "3:23",
+        "outcome": "l/w",
+        "winner_id": "65adf3856c4d9256",
+        "scheduled_rounds": 3,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          5,
+          7
+        ],
+        "takedowns": [
+          1,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          2
+        ]
+      },
+      {
+        "id": "6c09b1accf47db44",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Marco Tulio",
+        "fighter_b": "JunYong Park",
+        "fighter_a_id": "9384e71bca6c409d",
+        "fighter_b_id": "285ae0b4a68221f4",
+        "weight_class": "Middleweight Bout",
+        "method": "Decision - Split",
+        "round": "3",
+        "time": "5:00",
+        "outcome": "l/w",
+        "winner_id": "285ae0b4a68221f4",
+        "scheduled_rounds": 3,
+        "decision_margin": 1,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          27,
+          31
+        ],
+        "takedowns": [
+          0,
+          6
+        ],
+        "submission_attempts": [
+          0,
+          1
+        ]
+      },
+      {
+        "id": "2845a7f09fd15062",
+        "event_id": "a1bf037613180253",
+        "date": "2026-12-05",
+        "status": "completed",
+        "fighter_a": "Anvarbek Daniyalbekov",
+        "fighter_b": "Robert Bryczek",
+        "fighter_a_id": "859e0dafd04fe1ca",
+        "fighter_b_id": "f96856f9d69fd7e4",
+        "weight_class": "Middleweight Bout",
+        "method": "Decision - Unanimous",
+        "round": "3",
+        "time": "5:00",
+        "outcome": "w/l",
+        "winner_id": "859e0dafd04fe1ca",
+        "scheduled_rounds": 3,
+        "decision_margin": 10,
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          83,
+          15
+        ],
+        "takedowns": [
+          3,
+          1
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      }
+    ],
+    "6420efac0578988b": [
+      {
+        "id": "64139d1d505e46c5",
+        "event_id": "6420efac0578988b",
+        "date": "1993-11-12",
+        "status": "completed",
+        "fighter_a": "Royce Gracie",
+        "fighter_b": "Gerard Gordeau",
+        "fighter_a_id": "429e7d3725852ce9",
+        "fighter_b_id": "279093302a6f44b3",
+        "weight_class": "UFC 1 Tournament Title Bout",
+        "method": "Submission",
+        "round": "1",
+        "time": "1:44",
+        "outcome": "w/l",
+        "winner_id": "429e7d3725852ce9",
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          1,
+          0
+        ],
+        "takedowns": [
+          1,
+          0
+        ],
+        "submission_attempts": [
+          1,
+          0
+        ]
+      },
+      {
+        "id": "00b0796724ec1c09",
+        "event_id": "6420efac0578988b",
+        "date": "1993-11-12",
+        "status": "completed",
+        "fighter_a": "Jason DeLucia",
+        "fighter_b": "Trent Jenkins",
+        "fighter_a_id": "6ceff86fae4f6b3b",
+        "fighter_b_id": "02fc8f50f56eb307",
+        "weight_class": "Open Weight Bout",
+        "method": "Submission",
+        "round": "1",
+        "time": "0:52",
+        "outcome": "w/l",
+        "winner_id": "6ceff86fae4f6b3b",
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          3,
+          1
+        ],
+        "takedowns": [
+          1,
+          0
+        ],
+        "submission_attempts": [
+          1,
+          0
+        ]
+      },
+      {
+        "id": "ffd16691c4c4aafc",
+        "event_id": "6420efac0578988b",
+        "date": "1993-11-12",
+        "status": "completed",
+        "fighter_a": "Royce Gracie",
+        "fighter_b": "Ken Shamrock",
+        "fighter_a_id": "429e7d3725852ce9",
+        "fighter_b_id": "63b65af1c5cb02cb",
+        "weight_class": "Open Weight Bout",
+        "method": "Submission",
+        "round": "1",
+        "time": "0:57",
+        "outcome": "w/l",
+        "winner_id": "429e7d3725852ce9",
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          0,
+          0
+        ],
+        "takedowns": [
+          0,
+          0
+        ],
+        "submission_attempts": [
+          1,
+          0
+        ]
+      },
+      {
+        "id": "ac7ca2ec38b96c1a",
+        "event_id": "6420efac0578988b",
+        "date": "1993-11-12",
+        "status": "completed",
+        "fighter_a": "Gerard Gordeau",
+        "fighter_b": "Kevin Rosier",
+        "fighter_a_id": "279093302a6f44b3",
+        "fighter_b_id": "598a58db87b890ee",
+        "weight_class": "Open Weight Bout",
+        "method": "KO/TKO",
+        "round": "1",
+        "time": "0:59",
+        "outcome": "w/l",
+        "winner_id": "279093302a6f44b3",
+        "knockdowns": [
+          1,
+          0
+        ],
+        "strikes": [
+          11,
+          0
+        ],
+        "takedowns": [
+          0,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "46acd54cc0c905fb",
+        "event_id": "6420efac0578988b",
+        "date": "1993-11-12",
+        "status": "completed",
+        "fighter_a": "Ken Shamrock",
+        "fighter_b": "Patrick Smith",
+        "fighter_a_id": "63b65af1c5cb02cb",
+        "fighter_b_id": "46c8ec317aff28ac",
+        "weight_class": "Open Weight Bout",
+        "method": "Submission",
+        "round": "1",
+        "time": "1:49",
+        "outcome": "w/l",
+        "winner_id": "63b65af1c5cb02cb",
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          1,
+          4
+        ],
+        "takedowns": [
+          1,
+          0
+        ],
+        "submission_attempts": [
+          2,
+          0
+        ]
+      },
+      {
+        "id": "cecdc0da584274b9",
+        "event_id": "6420efac0578988b",
+        "date": "1993-11-12",
+        "status": "completed",
+        "fighter_a": "Royce Gracie",
+        "fighter_b": "Art Jimmerson",
+        "fighter_a_id": "429e7d3725852ce9",
+        "fighter_b_id": "a5c53b3ddb31cc7d",
+        "weight_class": "Open Weight Bout",
+        "method": "Submission",
+        "round": "1",
+        "time": "2:18",
+        "outcome": "w/l",
+        "winner_id": "429e7d3725852ce9",
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          0,
+          0
+        ],
+        "takedowns": [
+          1,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "2d2bbc86e941e05c",
+        "event_id": "6420efac0578988b",
+        "date": "1993-11-12",
+        "status": "completed",
+        "fighter_a": "Kevin Rosier",
+        "fighter_b": "Zane Frazier",
+        "fighter_a_id": "598a58db87b890ee",
+        "fighter_b_id": "d3711d3784b76255",
+        "weight_class": "Open Weight Bout",
+        "method": "KO/TKO",
+        "round": "1",
+        "time": "4:20",
+        "outcome": "w/l",
+        "winner_id": "598a58db87b890ee",
+        "knockdowns": [
+          2,
+          0
+        ],
+        "strikes": [
+          15,
+          12
+        ],
+        "takedowns": [
+          0,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "567a09fd200cfa05",
+        "event_id": "6420efac0578988b",
+        "date": "1993-11-12",
+        "status": "completed",
+        "fighter_a": "Gerard Gordeau",
+        "fighter_b": "Teila Tuli",
+        "fighter_a_id": "279093302a6f44b3",
+        "fighter_b_id": "96eff1a628adcc7f",
+        "weight_class": "Open Weight Bout",
+        "method": "KO/TKO",
+        "round": "1",
+        "time": "0:26",
+        "outcome": "w/l",
+        "winner_id": "279093302a6f44b3",
+        "knockdowns": [
+          0,
+          0
+        ],
+        "strikes": [
+          3,
+          0
+        ],
+        "takedowns": [
+          0,
+          0
+        ],
+        "submission_attempts": [
+          0,
+          0
+        ]
+      }
+    ],
     "cbf69fa846c7e3ee": [
       {
         "id": "7de3df8199eafe71",
