@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import gzip
+import math
+import re
 from functools import lru_cache
 from providers.odds_bulk import fetch_many
 import json
@@ -833,6 +835,12 @@ PROP_MARKET_MAP = {
     "carries": "rushing_attempts",
 
     "receptions": "receptions",
+    "receiving targets": "receiving_targets",
+    "targets": "receiving_targets",
+    "interceptions": "interceptions",
+    "pass attempts": "passing_attempts",
+    "pass completions": "passing_completions",
+    "pass touchdowns": "passing_touchdowns",
 
     "receiving yards": "receiving_yards",
     "reception yards": "receiving_yards",
@@ -858,11 +866,13 @@ def identify_prop_type(
         .replace("_", " ")
     )
 
-    for phrase, prop_type in (
-        PROP_MARKET_MAP.items()
-    ):
-        if phrase in key:
-            return prop_type
+    key = " ".join(key.split())
+    # Exact, full-game prop labels only; avoid team and partial-game markets.
+    for prefix in ("player props ", "player "):
+        if key.startswith(prefix):
+            key = key[len(prefix):]
+            break
+    return PROP_MARKET_MAP.get(key)
 
     return None
 
@@ -880,7 +890,7 @@ def normalize_player_props(
             name
         )
 
-        if not prop_type or prop_type == "anytime_touchdown":
+        if prop_type == "anytime_touchdown":
             continue
 
         for row in odds_rows(
@@ -896,6 +906,20 @@ def normalize_player_props(
             )
 
             if not player_name:
+                continue
+            row_type = prop_type
+            # Provider documents a single Player Props market with labels
+            # such as "Player Name (Receiving Yards)".
+            if re.fullmatch(r"player[\s_-]+props", name.strip(), re.I):
+                label = clean_text(row.get("label") or row.get("description") or player_name)
+                match = re.fullmatch(r"(.+?)\s*\(([^()]+)\)\s*", label)
+                if not match:
+                    match = re.fullmatch(r"(.+?)\s+-\s+(.+)", label)
+                if not match:
+                    continue
+                player_name = match.group(1).strip()
+                row_type = identify_prop_type(match.group(2))
+            if not row_type or row_type == "anytime_touchdown":
                 continue
 
             line = first_number(
@@ -923,75 +947,27 @@ def normalize_player_props(
                 "under_odds",
             )
 
-            yes_decimal = first_number(
-                row,
-                "yes",
-                "yesOdds",
-                "yes_odds",
-            )
+            if line is None or not math.isfinite(line):
+                continue
 
-            no_decimal = first_number(
-                row,
-                "no",
-                "noOdds",
-                "no_odds",
-            )
+            # Preserve one-sided genuine quotes for the player pages;
+            # Alpha Picks requires both sides of the same line.
+            def valid_price(value):
+                return decimal_to_american(value) if value is not None and math.isfinite(value) and value > 1 else None
 
-            # Anytime TD markets may expose the YES price
-            # as a generic odds/price/value field instead
-            # of an explicit yes field.
-            if (
-                prop_type
-                == "anytime_touchdown"
-                and yes_decimal is None
-            ):
-                yes_decimal = first_number(
-                    row,
-                    "odds",
-                    "price",
-                    "value",
-                )
-
-            over_odds = (
-                decimal_to_american(
-                    over_decimal
-                )
-                if over_decimal is not None
-                else None
-            )
-
-            under_odds = (
-                decimal_to_american(
-                    under_decimal
-                )
-                if under_decimal is not None
-                else None
-            )
-
-            yes_odds = (
-                decimal_to_american(
-                    yes_decimal
-                )
-                if yes_decimal is not None
-                else None
-            )
-
-            no_odds = (
-                decimal_to_american(
-                    no_decimal
-                )
-                if no_decimal is not None
-                else None
-            )
+            over_odds = valid_price(over_decimal)
+            under_odds = valid_price(under_decimal)
+            if over_odds is None and under_odds is None:
+                continue
+            yes_odds = None
+            no_odds = None
 
             props.append(
                 {
                     "player_name": (
                         player_name
                     ),
-                    "prop_type": (
-                        prop_type
-                    ),
+                    "prop_type": row_type,
                     "market_name": (
                         name
                     ),
@@ -1217,15 +1193,22 @@ def build_for_slate(
 
             # The bulk odds response can contain game markets without
             # the player-market rows returned by the per-event endpoint.
-            # Only make the extra request when the bulk result has no props.
-            if not normalized["player_props"]:
+            # Touchdown-only responses are not a complete player-prop board.
+            if not any(q.get("prop_type") != "anytime_touchdown" and q.get("over_odds") is not None and q.get("under_odds") is not None for q in normalized["player_props"]):
                 try:
-                    detailed = fetch_event_odds(event_id)
+                    detailed = api_get("odds", {"apiKey": API_KEY, "eventId": event_id, "bookmakers": ",".join(BOOKMAKERS), "markets": "Player Props"})
                     detailed_normalized = normalize_event_odds(
                         event, slate_game, detailed
                     )
                     if detailed_normalized["player_props"]:
-                        normalized["player_props"] = detailed_normalized["player_props"]
+                        merged = {}
+                        for q in normalized["player_props"] + detailed_normalized["player_props"]:
+                            identity = (q.get("sportsbook"), q.get("player_name"), q.get("prop_type"), q.get("line"))
+                            prior = merged.get(identity)
+                            completeness = lambda x: sum(x.get(k) is not None for k in ("over_odds", "under_odds", "yes_odds"))
+                            if prior is None or completeness(q) >= completeness(prior):
+                                merged[identity] = q
+                        normalized["player_props"] = list(merged.values())
                         print(
                             f"   NFL player props restored via per-event odds: "
                             f"{len(normalized['player_props'])} rows for {event_id}"

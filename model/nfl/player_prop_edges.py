@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+import unicodedata
 from typing import Any
 
 from utils.json_utils import load_json, save_json
+from model.nfl.prop_distributions import projected_stat as nested_projected_stat
 
 
 MODEL_ROOT = Path(__file__).resolve().parents[2]
@@ -45,7 +47,7 @@ def clean_text(value: Any) -> str:
 
 
 def normalize_name(value: Any) -> str:
-    return " ".join(clean_text(value).lower().split())
+    return "".join(c for c in unicodedata.normalize("NFKD", clean_text(value).casefold()) if c.isascii() and c.isalnum())
 
 
 def number(value: Any) -> float | None:
@@ -168,11 +170,7 @@ def projected_stat(
     player: dict[str, Any],
     prop_type: str,
 ) -> float | None:
-    keys = PROJECTION_KEYS.get(prop_type)
-    if not keys:
-        return None
-
-    return find_numeric_recursive(player, keys)
+    return nested_projected_stat(player, prop_type)
 
 
 def projection_lookup(
@@ -191,13 +189,18 @@ def projection_lookup(
         )
         name = normalize_name(
             player.get("player_name")
+            or player.get("player")
             or player.get("name")
         )
 
-        if player_id:
-            by_id[player_id] = player
-        if name:
-            by_name[name] = player
+        game = clean_text(player.get("game_id"))
+        if not game:
+            continue
+        # Ambiguous names within the same matchup must not be joined.
+        for index, identity in ((by_id, player_id), (by_name, name)):
+            if identity:
+                k = game + ":" + identity
+                index[k] = None if k in index else player
 
     return by_id, by_name
 
@@ -272,11 +275,12 @@ def build_edge_file(
         player_id = clean_text(prop.get("player_id"))
         player_name = normalize_name(prop.get("player_name"))
 
+        game = clean_text(prop.get("game_id"))
         player = None
-        if player_id:
-            player = by_id.get(player_id)
-        if player is None and player_name:
-            player = by_name.get(player_name)
+        if game and player_id:
+            player = by_id.get(game + ":" + player_id)
+        elif game and player_name:
+            player = by_name.get(game + ":" + player_name)
 
         if player is None:
             missing_players += 1

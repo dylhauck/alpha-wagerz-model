@@ -1018,6 +1018,7 @@ def build_player_metric(
             games
         ),
 
+        "weekly_prop_samples": row.get("weekly_prop_samples", []),
         "sample": {
             "games": (
                 games

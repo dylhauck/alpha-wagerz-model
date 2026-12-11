@@ -7,6 +7,7 @@ from typing import Any
 import nflreadpy as nfl
 
 from utils.json_utils import save_json
+from model.nfl.prop_distributions import weekly_sample
 
 
 MODEL_ROOT = Path(__file__).resolve().parents[2]
@@ -536,6 +537,9 @@ def build_season_stats():
         )
 
         player["games"] += 1
+        sample = weekly_sample(row, stats_season)
+        if sample is not None:
+            player.setdefault("weekly_prop_samples", []).append(sample)
 
         player["passing"]["completions"] += float(
             get_first(

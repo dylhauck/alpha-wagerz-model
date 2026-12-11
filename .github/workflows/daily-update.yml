@@ -348,6 +348,9 @@ jobs:
           if [ "$SPORT" = nba ]; then
             python -m unittest providers.nba.test_schedule_reconcile
           fi
+          if [ "$SPORT" = nfl ]; then
+            python -m unittest model.nfl.test_player_props
+          fi
           case "$SPORT" in
             nhl|wnba) timeout --kill-after=15s 360s python -u -m pipeline.full_update --sport "$SPORT" ;;
             ufc) timeout --kill-after=15s 150s python -u -m pipeline.full_update --sport "$SPORT" ;;
@@ -616,6 +619,9 @@ jobs:
             web=website
           else
             web=alpha-wagerz-web
+          fi
+          if [ "$SPORT" = nfl ] && [ -f "$web/scripts/test-nfl-player-props.ts" ]; then
+            node --experimental-strip-types "$web/scripts/test-nfl-player-props.ts" || exit 1
           fi
           node --experimental-strip-types "$web/scripts/archive-alpha-picks.ts" "$SPORT" "$web/public/data"
 

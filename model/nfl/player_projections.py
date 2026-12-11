@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from utils.json_utils import load_json, save_json
+from model.nfl.prop_distributions import historical_distributions
 
 
 MODEL_ROOT = Path(__file__).resolve().parents[2]
@@ -2115,6 +2116,7 @@ def project_player(
             projection
         ),
 
+        "distribution": historical_distributions(player_metrics.get("weekly_prop_samples", []), slate_player.get("game_id"), projection),
         "fantasy": (
             fantasy
         ),
@@ -2530,6 +2532,7 @@ def build_projection_file(
         },
 
         "diagnostics": {
+            "players_with_prop_distributions": sum(bool(row.get("distribution")) for row in projections),
             "slate_players": (
                 len(
                     slate_players
