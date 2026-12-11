@@ -12,6 +12,8 @@ from providers.bookmakers import configured_books
 from providers.odds_bulk import fetch_many
 from providers.ufc.model import fit_win_cohort
 import numpy as np
+from providers.boxing_projections import train_methods, project_methods, fit_rounds, fit_durations, project_timing
+from providers.boxing_quotes import parse_quotes
 DEST=Path(__file__).resolve().parents[2]/"alpha-wagerz-web/public/data/international/boxing"
 CT=ZoneInfo("America/Chicago")
 def eligible(e):
@@ -54,6 +56,8 @@ def result(e,f):
     n=f.get("scheduled_rounds")
     rnd=e.get("resultRound")
     clock=e.get("resultTime")
+    if type(n)==int and type(rnd)==int and 1<=rnd<=n:
+        out["finish_round"]=rnd
     if type(n)==int and type(rnd)==int and 1<=rnd<=n and isinstance(clock,str) and re.fullmatch(r"[0-3]:[0-5][0-9]",clock):
         minute,second=map(int,clock.split(":"))
         # Only use explicit three-minute-round formats; women's bouts may differ.
@@ -154,37 +158,8 @@ def quote_probability(f,kind,pick):
     return None
 
 def quotes(f,item,books):
-    out=[]
-    if not isinstance(item,dict) or str(item.get("id",item.get("eventId","")))!=f["id"]:return out
-    for book,markets in bookmaker_items(item,books):
-        for market in markets:
-            k=norm(market_name(market))
-            for row in market_rows(market):
-                def add(kind,pick,v,p=None):
-                    price=american(v)
-                    if price is not None and abs(price)>=100:out.append({"type":kind,"pick":pick,"odds":price,"probability":p,"bookmaker":book})
-                if k in ("ml","moneyline","fightwinner","matchwinner"):
-                    # Draw settlement is not interchangeable with two-way win odds.
-                    draw=american(row.get("draw"))
-                    # A three-way market has explicit draw settlement. Two-way
-                    # rules are not assumed to be identical across books.
-                    for side,key in (("a","home"),("b","away")):
-                        pick=f["fighter_"+side]+" ML"
-                        add("moneyline",pick,row.get(key),quote_probability(f,"moneyline",pick) if draw is not None else None)
-                    if draw is not None:add("moneyline","Draw",row.get("draw"),quote_probability(f,"moneyline","Draw"))
-                elif k in ("totalrounds","roundtotal","total","totals"):
-                    try:line=float(row.get("hdp",row.get("line")))
-                    except (TypeError,ValueError):continue
-                    if not math.isfinite(line) or not 0<line<=12:continue
-                    p=f.get("round_totals",{}).get(str(line))
-                    add("total","Over "+str(line)+" rounds",row.get("over"),p);add("total","Under "+str(line)+" rounds",row.get("under"),None if p is None else 1-p)
-                elif k in ("methodofvictory","winningmethod","winnermethod"):
-                    label=str(row.get("label") or row.get("name") or "")
-                    for side in ("a","b"):
-                        for method,kind in (("KO/TKO","ko"),("Decision","decision")):
-                            pick=f["fighter_"+side]+" by "+method
-                            if norm(label)==norm(pick):add(kind,pick,row.get("price",row.get("odds")),quote_probability(f,kind,pick))
-    return out
+    return parse_quotes(f,item,books,american=american,bookmaker_items=bookmaker_items,
+                        market_name=market_name,market_rows=market_rows,norm=norm)
 def read(name,default):
     p=DEST/name
     return json.loads(p.read_text()) if p.exists() else default
@@ -220,7 +195,12 @@ def run():
     refresh(read,lambda name,payload:save(DEST/name,payload),fighters,upcoming)
     draw,ko,outcome_status=outcome_rates(hist.values())
     status["outcomes"]=outcome_status
-    duration=duration_models(hist.values())
+    method_model,method_status=train_methods(hist.values())
+    status["outcomes"]["individualized_method"]=method_status
+    rounds=fit_rounds(hist.values())
+    duration=fit_durations(hist.values(),observed_rate_model)
+    status["outcomes"]["round_cohorts"]=len(rounds)
+    status["outcomes"]["duration_cohorts"]=len(duration)
     books=configured_books()
     snapshots=fetch_many(upcoming,lambda eid:get("odds",eventId=eid,bookmakers=",".join(books)),lambda ids:get("odds/multi",eventIds=",".join(ids),bookmakers=",".join(books)),workers=2) if upcoming else {}
     cards=defaultdict(list)
@@ -234,8 +214,8 @@ def run():
             from scipy.special import expit
             win=float(expit(np.asarray([(p[0]["rating"]-p[1]["rating"])/400])@weights))
             f.update(win_probability_a=win,win_probability_b=1-win,win_model_status="Conditional on decisive result")
-        project_outcomes(f,draw,ko)
-        f["round_totals"]={str(line):p for (key,line),p in duration.items() if key==(f.get("scheduled_rounds"),f.get("gender"))}
+        project_methods(f,draw,ko,method_model)
+        project_timing(f,rounds,duration)
         f["markets"]=quotes(f,snapshots.get(f["id"],{}),books)
         cards[f["date"]].append(f);archive[f["id"]]=f
     previous=defaultdict(list)
