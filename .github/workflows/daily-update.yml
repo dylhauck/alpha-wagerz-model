@@ -596,10 +596,10 @@ jobs:
         if: github.ref_name == 'main' && !startsWith(matrix.sport, 'international-')
         run: |
           if [ "$SPORT" = mls ]; then
-            python -m scripts.previous_slate "$SPORT" website/public/data
+            python -m unittest scripts.test_previous_slate && python -m scripts.previous_slate "$SPORT" website/public/data
           else
             cd alpha-wagerz-model
-            python -m scripts.previous_slate "$SPORT" ../alpha-wagerz-web/public/data
+            python -m unittest scripts.test_previous_slate && python -m scripts.previous_slate "$SPORT" ../alpha-wagerz-web/public/data
           fi
 
       - name: Set up Node for ticket archive
