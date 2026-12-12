@@ -1719,7 +1719,7 @@
   },
   "b4e8867d60ef0e69": {
     "name": "Piero Guaylupo",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2335,7 +2335,7 @@
   },
   "b6a871a01c66438a": {
     "name": "Smilla Sundell",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2383,7 +2383,7 @@
   },
   "f4abf9aeda861283": {
     "name": "Christopher Alvidrez",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2501,7 +2501,7 @@
   },
   "1c02b964466c10e4": {
     "name": "Ramiro Jimenez",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2522,7 +2522,7 @@
   },
   "44f95ae20a6238e5": {
     "name": "Roman Puga",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -2609,7 +2609,7 @@
   },
   "2b6a37a97541a4fd": {
     "name": "Trent Miller",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -3122,7 +3122,7 @@
   },
   "147e70aa6cc48cfc": {
     "name": "Tresean Gore",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 8,
@@ -3209,7 +3209,7 @@
   },
   "c02862a5f6d3fbd0": {
     "name": "Sean Clancy Jr.",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -3294,7 +3294,7 @@
   },
   "4327506eb9ee342f": {
     "name": "Louis Lee Scott",
-    "updated_at": "2026-12-12T21:50:37.064139+00:00",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
     "profile": {
       "career_record": {
         "wins": 1,
@@ -3707,6 +3707,462 @@
       "physical_sources": {
         "height_in": "https://www.ufc.com/athlete/jared-gordon",
         "reach_in": "https://www.ufc.com/athlete/jared-gordon"
+      }
+    }
+  },
+  "476fe566d2df676e": {
+    "name": "Modestas Bukauskas",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 21,
+        "losses": 7,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/modestas-bukauskas",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 12,
+        "submission_wins": 3,
+        "decision_wins": 6,
+        "finish_rate": 0.7142857142857143
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/modestas-bukauskas",
+      "career_stats_record": {
+        "wins": 21,
+        "losses": 7,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 76.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/modestas-bukauskas",
+        "reach_in": "https://www.ufc.com/athlete/modestas-bukauskas"
+      }
+    }
+  },
+  "70e1f8a821b72c8b": {
+    "name": "Jimmy Crute",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 14,
+        "losses": 4,
+        "draws": 2
+      },
+      "career_record_source": "https://www.ufc.com/athlete/jimmy-crute",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 5,
+        "submission_wins": 6,
+        "decision_wins": 3,
+        "finish_rate": 0.7857142857142857
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/jimmy-crute",
+      "career_stats_record": {
+        "wins": 14,
+        "losses": 4,
+        "draws": 2
+      },
+      "physical": {
+        "height_in": 74.0,
+        "reach_in": 74.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/jimmy-crute",
+        "reach_in": "https://www.ufc.com/athlete/jimmy-crute"
+      }
+    }
+  },
+  "68d35296f566792b": {
+    "name": "Josiane Nunes",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 10,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/josiane-nunes",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 7,
+        "submission_wins": 0,
+        "decision_wins": 3,
+        "finish_rate": 0.7
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/josiane-nunes",
+      "career_stats_record": {
+        "wins": 10,
+        "losses": 4,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 62.0,
+        "reach_in": 67.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/josiane-nunes",
+        "reach_in": "https://www.ufc.com/athlete/josiane-nunes"
+      }
+    }
+  },
+  "eabece0edc2d62ca": {
+    "name": "Nina Milošević",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 10,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/nina-milosevic",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 5,
+        "submission_wins": 2,
+        "decision_wins": 3,
+        "finish_rate": 0.7
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/nina-milosevic",
+      "career_stats_record": {
+        "wins": 10,
+        "losses": 1,
+        "draws": 0
+      },
+      "physical": {},
+      "physical_sources": {}
+    }
+  },
+  "8b6e5dc2ba1edbe7": {
+    "name": "Sam Patterson",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 15,
+        "losses": 3,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/sam-patterson",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 7,
+        "submission_wins": 7,
+        "decision_wins": 1,
+        "finish_rate": 0.9333333333333333
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/sam-patterson",
+      "career_stats_record": {
+        "wins": 15,
+        "losses": 3,
+        "draws": 1
+      },
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 78.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/sam-patterson",
+        "reach_in": "https://www.ufc.com/athlete/sam-patterson"
+      }
+    }
+  },
+  "f782f953bfe7b5f2": {
+    "name": "Jonathan Micallef",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 10,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/jonathan-micallef",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 2,
+        "submission_wins": 4,
+        "decision_wins": 4,
+        "finish_rate": 0.6
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/jonathan-micallef",
+      "career_stats_record": {
+        "wins": 10,
+        "losses": 1,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 77.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/jonathan-micallef",
+        "reach_in": "https://www.ufc.com/athlete/jonathan-micallef"
+      }
+    }
+  },
+  "791c8437b341fba5": {
+    "name": "Joanderson Brito",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 20,
+        "losses": 5,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/joanderson-brito",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 9,
+        "submission_wins": 8,
+        "decision_wins": 3,
+        "finish_rate": 0.85
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/joanderson-brito",
+      "career_stats_record": {
+        "wins": 20,
+        "losses": 5,
+        "draws": 1
+      },
+      "physical": {
+        "height_in": 68.0,
+        "reach_in": 72.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/joanderson-brito",
+        "reach_in": "https://www.ufc.com/athlete/joanderson-brito"
+      }
+    }
+  },
+  "7facc9c45d792985": {
+    "name": "Kaan Ofli",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 15,
+        "losses": 4,
+        "draws": 1
+      },
+      "career_record_source": "https://www.ufc.com/athlete/kaan-ofli",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 2,
+        "submission_wins": 8,
+        "decision_wins": 5,
+        "finish_rate": 0.6666666666666666
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/kaan-ofli",
+      "career_stats_record": {
+        "wins": 15,
+        "losses": 4,
+        "draws": 1
+      },
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 66.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/kaan-ofli",
+        "reach_in": "https://www.ufc.com/athlete/kaan-ofli"
+      }
+    }
+  },
+  "a44020ea2e8cd026": {
+    "name": "JooSang Yoo",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 9,
+        "losses": 2,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/joosang-yoo",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 4,
+        "submission_wins": 1,
+        "decision_wins": 4,
+        "finish_rate": 0.5555555555555556
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/joosang-yoo",
+      "career_stats_record": {
+        "wins": 9,
+        "losses": 2,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 67.0,
+        "reach_in": 71.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/joosang-yoo",
+        "reach_in": "https://www.ufc.com/athlete/joosang-yoo"
+      }
+    }
+  },
+  "6eedb757f13b9978": {
+    "name": "Marwan Rahiki",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 9,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/marwan-rahiki",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 8,
+        "submission_wins": 1,
+        "decision_wins": 0,
+        "finish_rate": 1.0
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/marwan-rahiki",
+      "career_stats_record": {
+        "wins": 9,
+        "losses": 1,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 68.0,
+        "reach_in": 72.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/marwan-rahiki",
+        "reach_in": "https://www.ufc.com/athlete/marwan-rahiki"
+      }
+    }
+  },
+  "e1147d3d2dabe1ce": {
+    "name": "Robert Whittaker",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 28,
+        "losses": 9,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/robert-whittaker",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 12,
+        "submission_wins": 5,
+        "decision_wins": 11,
+        "finish_rate": 0.6071428571428571
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/robert-whittaker",
+      "career_stats_record": {
+        "wins": 28,
+        "losses": 9,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 73.5
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/robert-whittaker",
+        "reach_in": "https://www.ufc.com/athlete/robert-whittaker"
+      }
+    }
+  },
+  "ef5dcb10d2bd4b0f": {
+    "name": "Bogdan Guskov",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 18,
+        "losses": 3,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/bogdan-guskov",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 15,
+        "submission_wins": 3,
+        "decision_wins": 0,
+        "finish_rate": 1.0
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/bogdan-guskov",
+      "career_stats_record": {
+        "wins": 18,
+        "losses": 3,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 75.0,
+        "reach_in": 76.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/bogdan-guskov",
+        "reach_in": "https://www.ufc.com/athlete/bogdan-guskov"
+      }
+    }
+  },
+  "c2299ec916bc7c56": {
+    "name": "Benoît Saint Denis",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 17,
+        "losses": 4,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/benoit-saint-denis",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 6,
+        "submission_wins": 11,
+        "decision_wins": 0,
+        "finish_rate": 1.0
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/benoit-saint-denis",
+      "career_stats_record": {
+        "wins": 17,
+        "losses": 4,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 71.0,
+        "reach_in": 73.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/benoit-saint-denis",
+        "reach_in": "https://www.ufc.com/athlete/benoit-saint-denis"
+      }
+    }
+  },
+  "17734443a833cdf7": {
+    "name": "Quillan Salkilld",
+    "updated_at": "2026-12-12T23:58:35.928581+00:00",
+    "profile": {
+      "career_record": {
+        "wins": 13,
+        "losses": 1,
+        "draws": 0
+      },
+      "career_record_source": "https://www.ufc.com/athlete/quillan-salkilld",
+      "career_record_as_of": "2026-12-12",
+      "career_stats": {
+        "ko_wins": 5,
+        "submission_wins": 5,
+        "decision_wins": 3,
+        "finish_rate": 0.7692307692307693
+      },
+      "career_stats_source": "https://www.ufc.com/athlete/quillan-salkilld",
+      "career_stats_record": {
+        "wins": 13,
+        "losses": 1,
+        "draws": 0
+      },
+      "physical": {
+        "height_in": 72.0,
+        "reach_in": 75.0
+      },
+      "physical_sources": {
+        "height_in": "https://www.ufc.com/athlete/quillan-salkilld",
+        "reach_in": "https://www.ufc.com/athlete/quillan-salkilld"
       }
     }
   }

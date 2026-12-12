@@ -495,7 +495,7 @@
         "minutes": 6.466666666666667
       }
     ],
-    "updated_at": "2026-12-10T23:01:07.448482+00:00"
+    "updated_at": "2026-12-12T23:58:39.329246+00:00"
   },
   "12ebd7d157e91701": {
     "name": "Bruno Silva",
@@ -827,5 +827,138 @@
       }
     ],
     "updated_at": "2026-12-04T16:01:34.377824+00:00"
+  },
+  "70186298465de3f3": {
+    "name": "Dagiisuren Chagnaadorj",
+    "source": "https://fightrec.com/fighters/da/dagiisuren-chagnaadorj.html",
+    "bouts": [
+      {
+        "date": "2020-08-22",
+        "opponent": "Zolbayar Uuganbayar",
+        "event": "MGL-1 Fighting Championship - MGL-1 FC 14",
+        "event_id": "MGL-1 Fighting Championship - MGL-1 FC 14",
+        "result": "W",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2021-10-02",
+        "opponent": "Ulziibat Ganbaatar",
+        "event": "MGL-1 Fighting Championship - MGL-1 FC 15",
+        "event_id": "MGL-1 Fighting Championship - MGL-1 FC 15",
+        "result": "W",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2021-12-26",
+        "opponent": "Ganzorig Erdenebaatar",
+        "event": "MGL-1 Fighting Championship - MGL-1 FC 16",
+        "event_id": "MGL-1 Fighting Championship - MGL-1 FC 16",
+        "result": "W",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2022-05-28",
+        "opponent": "Bayarjargal Tsendoo",
+        "event": "MGL-1 Fighting Championship - MGL-1 FC 17",
+        "event_id": "MGL-1 Fighting Championship - MGL-1 FC 17",
+        "result": "W",
+        "method": "Submission (rear-naked choke)",
+        "minutes": 8.083333333333334
+      },
+      {
+        "date": "2023-01-28",
+        "opponent": "Turbayar Hurelbaatar",
+        "event": "MGL-1 Fighting Championship - MGL-1 FC 19",
+        "event_id": "MGL-1 Fighting Championship - MGL-1 FC 19",
+        "result": "W",
+        "method": "TKO (punches)",
+        "minutes": 1.9
+      },
+      {
+        "date": "2023-06-11",
+        "opponent": "Chihaya Ishizuki",
+        "event": "Gladiator - Gladiator 022 in Osaka",
+        "event_id": "Gladiator - Gladiator 022 in Osaka",
+        "result": "W",
+        "method": "Decision (split)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2023-09-30",
+        "opponent": "Jae Hyuk Bang",
+        "event": "Gladiator - Gladiator 023 in Osaka",
+        "event_id": "Gladiator - Gladiator 023 in Osaka",
+        "result": "L",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2024-07-07",
+        "opponent": "Adonis Sevilleno",
+        "event": "Gladiator - Gladiator 027 in Osaka",
+        "event_id": "Gladiator - Gladiator 027 in Osaka",
+        "result": "W",
+        "method": "Decision (split)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2024-10-06",
+        "opponent": "Chihaya Ishizuki",
+        "event": "Gladiator - Gladiator 028 in Osaka",
+        "event_id": "Gladiator - Gladiator 028 in Osaka",
+        "result": "W",
+        "method": "Submission (rear-naked choke)",
+        "minutes": 9.316666666666666
+      },
+      {
+        "date": "2025-01-12",
+        "opponent": "Jae Hyuk Bang",
+        "event": "Gladiator - Gladiator 029 in Osaka",
+        "event_id": "Gladiator - Gladiator 029 in Osaka",
+        "result": "L",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2025-04-06",
+        "opponent": "Yuki Iwakura",
+        "event": "Gladiator - Gladiator 030 in Osaka",
+        "event_id": "Gladiator - Gladiator 030 in Osaka",
+        "result": "W",
+        "method": "Decision (unanimous)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2025-06-14",
+        "opponent": "Caiona Batista",
+        "event": "MGL-1 Fighting Championship - MGL-1 FC 22",
+        "event_id": "MGL-1 Fighting Championship - MGL-1 FC 22",
+        "result": "W",
+        "method": "Submission (rear-naked choke)",
+        "minutes": 8.05
+      },
+      {
+        "date": "2026-05-28",
+        "opponent": "Gezhen Re",
+        "event": "UFC - Road to UFC Season 5: Macau Quarterfinals 1",
+        "event_id": "UFC - Road to UFC Season 5: Macau Quarterfinals 1",
+        "result": "W",
+        "method": "Decision (split)",
+        "minutes": 15.0
+      },
+      {
+        "date": "2026-08-28",
+        "opponent": "Young Jae Song",
+        "event": "UFC - Road to UFC Season 5: Shanghai Semifinals",
+        "event_id": "UFC - Road to UFC Season 5: Shanghai Semifinals",
+        "result": "W",
+        "method": "Submission (rear-naked choke)",
+        "minutes": 2.85
+      }
+    ],
+    "updated_at": "2026-12-12T23:58:39.329246+00:00"
   }
 }
