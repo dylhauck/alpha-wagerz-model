@@ -4,6 +4,57 @@ from datetime import date
 from providers.ncaa.ats import parse_table, match_records
 
 class CollegeTests(unittest.TestCase):
+    def test_football_schedule_labels(self):
+        from providers.ncaa.update import football_schedule_metadata
+        for event,competition,season_type,expected in [
+            ({"week":{"number":0}},{},2,"Week 0"),
+            ({"week":{"number":12}},{},2,"Week 12"),
+            ({},{"week":{"number":"13"}},2,"Week 13"),
+            ({"week":{"number":15}},{"notes":[{"headline":"SEC Championship"}]},2,"SEC Championship"),
+            ({"week":{"number":1}},{"notes":[{"headline":"Frisco Football Classic"}]},3,"Frisco Football Classic"),
+            ({},{"notes":[{"headline":"CFP First Round - Game 1"}]},3,"CFP First Round"),
+            ({},{"notes":[{"headline":"CFP Quarterfinal at the Rose Bowl"}]},3,"CFP Quarterfinal"),
+            ({},{"notes":[{"headline":"College Football Playoff Semifinal"}]},3,"CFP Semifinal"),
+            ({},{"notes":[{"headline":"CFP National Championship"}]},3,"National Championship"),
+            ({"week":{"number":1}},{},3,"Postseason"),
+            ({"week":{"number":"invalid"}},{},2,None),
+        ]:
+            with self.subTest(expected=expected):
+                self.assertEqual(football_schedule_metadata(event,competition,season_type)["schedule_label"],expected)
+
+    def test_football_scoreboard_week_fallback(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from providers.ncaa.update import scoreboard
+        season={"year":2026,"type":2}
+        raw={"season":season,"week":{"number":12},"events":[
+            {"season":season}, {"season":season,"week":0},
+            {"season":{"year":2026,"type":3}}, {"season":{"year":2025,"type":2}}]}
+        with patch("providers.ncaa.update.fetch",return_value=raw), patch("providers.ncaa.update.now") as clock:
+            from datetime import datetime,timezone
+            clock.return_value=datetime(2026,11,20,tzinfo=timezone.utc)
+            games=scoreboard("football",date(2026,11,20),Path("."))
+        self.assertEqual(games[0]["week"],{"number":12})
+        self.assertEqual(games[1]["week"],0)
+        self.assertNotIn("week",games[2])
+        self.assertNotIn("week",games[3])
+
+    def test_football_schedule_metadata_survives_event_normalization(self):
+        from datetime import datetime,timezone
+        from unittest.mock import patch
+        from providers.ncaa.update import event_record
+        event={"id":"100","season":{"year":2026,"type":3},"week":{"number":1},
+               "competitions":[{"date":"2026-12-16T02:00:00Z","status":{"type":{"state":"pre"}},
+               "notes":[{"headline":"Frisco Football Classic"}],
+               "competitors":[{"homeAway":"away","team":{"id":"1","displayName":"Example Away"}},
+                              {"homeAway":"home","team":{"id":"2","displayName":"Example Home"}}]}]}
+        with patch("providers.ncaa.update.now",return_value=datetime(2026,12,15,12,tzinfo=timezone.utc)):
+            game=event_record("football",event,{})
+        self.assertEqual(game["schedule_label"],"Frisco Football Classic")
+        self.assertEqual(game["week"],1)
+        self.assertEqual(game["season_type"],3)
+        self.assertEqual(game["event_name"],"Frisco Football Classic")
+
     def test_periods(self):
         self.assertEqual(period_scores(CONFIG["basketball"],[30,40,8],[35,35,5],78,75),
                          {"1H":[30,35],"2H":[40,35]})

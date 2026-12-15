@@ -162,7 +162,58 @@ def scoreboard(sport,day,cache):
         # Do not permanently cache games that have not actually finished.
         if past and all(e.get("status",{}).get("type",{}).get("state")=="post" for e in raw["events"]):
             save(p,raw)
-    return raw["events"]
+    events=raw["events"]
+    if sport=="football":
+        # The date scoreboard may provide the week at the top level rather
+        # than on every event. Only inherit it for the same regular season.
+        season=raw.get("season") or {}
+        if isinstance(season,dict) and number(season.get("type"))==2:
+            events=[{**e,"week":raw.get("week") if e.get("week") is None else e.get("week")} if
+                    number((e.get("season") or {}).get("type"))==2 and
+                    number(season.get("year")) is not None and
+                    number((e.get("season") or {}).get("year"))==number(season.get("year"))
+                    else e for e in events]
+    return events
+
+def football_schedule_metadata(event,competition,season_type):
+    """Preserve provider week and named postseason event; never infer week from date."""
+    def week_number(value):
+        if isinstance(value,dict):value=value.get("number")
+        if isinstance(value,bool):return None
+        n=number(value)
+        return int(n) if n is not None and n.is_integer() and 0<=n<=30 else None
+    week=week_number(event.get("week"))
+    if week is None:week=week_number(competition.get("week"))
+    names=[]
+    for source in (competition,event):
+        notes=source.get("notes")
+        if not isinstance(notes,list):continue
+        for note in notes:
+            if not isinstance(note,dict):continue
+            headline=note.get("headline")
+            if isinstance(headline,str) and headline.strip():
+                names.append(" ".join(headline.split()))
+    # CFP stages take priority over bowl branding when both are reported.
+    for name in names:
+        lower=name.casefold()
+        if re.search(r"\b(?:cfp|college football playoff)\b",lower):
+            stage=None
+            if re.search(r"\b(?:first|1st)\s+round\b",lower):stage="First Round"
+            elif re.search(r"\bquarter[ -]?finals?\b",lower):stage="Quarterfinal"
+            elif re.search(r"\bsemi[ -]?finals?\b",lower):stage="Semifinal"
+            elif re.search(r"\b(?:national championship|championship(?: game)?|final)\b",lower):stage="National Championship"
+            return {"week":week,"season_type":int(season_type),"event_name":name,
+                    "schedule_label":"CFP "+stage if stage and stage!="National Championship" else stage or "College Football Playoff"}
+    for name in names:
+        if re.search(r"\bchampionship\b",name,re.I):
+            return {"week":week,"season_type":int(season_type),"event_name":name,"schedule_label":name}
+    if season_type==3:
+        for name in names:
+            if re.search(r"\b(?:bowl|classic)\b",name,re.I):
+                return {"week":week,"season_type":3,"event_name":name,"schedule_label":name}
+        return {"week":week,"season_type":3,"event_name":None,"schedule_label":"Postseason"}
+    return {"week":week,"season_type":int(season_type),"event_name":None,
+            "schedule_label":f"Week {week}" if week is not None else None}
 
 def event_record(sport,e,teams):
     cfg=CONFIG[sport]
@@ -190,6 +241,8 @@ def event_record(sport,e,teams):
     row={"game_id":gid,"game_date":day,"game_datetime_utc":dt.astimezone(timezone.utc).isoformat(),
         "season":str(int(season)),"status":"scheduled","status_code":1,"is_neutral":c.get("neutralSite") is True,
         "venue":(c.get("venue") or {}).get("fullName"),"time_tbd":bool(c.get("timeValid") is False or e.get("timeValid") is False)}
+    if sport=="football":
+        row.update(football_schedule_metadata(e,c,typ))
     for side,x in by.items():
         row[side+"_team_id"]=ids[side]
         row[side+"_record"]=next((r.get("summary") for r in x.get("records",[]) if r.get("type")=="total" or r.get("name")=="overall"),None)
