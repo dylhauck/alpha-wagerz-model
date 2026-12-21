@@ -48,7 +48,12 @@ def parse_quotes(f, item, books, *, american, bookmaker_items, market_name, mark
                     three_way = draw is not None and abs(draw) >= 100
                     for side,key in (('a','home'),('b','away')):
                         pick = f['fighter_'+side]+' ML'+('' if three_way else ' (2-way)')
-                        p = f.get('win_probability_'+side) if three_way and f.get('draw_probability') is not None else None
+                        p = f.get('win_probability_'+side)
+                        if three_way:
+                            p = p if f.get('draw_probability') is not None else None
+                        elif p is not None and f.get('draw_probability') is not None:
+                            decisive = 1 - f['draw_probability']
+                            p = p / decisive if decisive > 0 else None
                         add('moneyline',pick,row.get(key),p)
                     if three_way:
                         add('moneyline','Draw',row.get('draw'),f.get('draw_probability'))
