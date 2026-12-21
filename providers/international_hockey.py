@@ -463,6 +463,11 @@ def run():
     pending.update({k:g for k,g in old_schedule.items() if g["league_slug"] in leagues and g["game_date"] == today.isoformat() and datetime.fromisoformat(g["game_datetime_utc"]) <= now and k not in pending})
     validation = projections(history, pending, now)
     refresh_markets(pending, now)
+    # Distributions are needed for market calculations only; do not persist bulky grids.
+    for g in pending.values():
+        for m in (g.get("projections") or {}).values():
+            if m: m.pop("score_distribution", None)
+        if g.get("model"): g["model"].pop("score_distribution", None)
     build_picks(pending, history, now)
     save(DEST/"validation.json", validation)
     save(DEST/"teams.json", team_statistics(history, pending, today))
