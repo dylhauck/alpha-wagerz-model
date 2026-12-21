@@ -177,7 +177,7 @@ def run():
     prior_events=read("events.json",{})
     prior_coverage=prior_events.get("history_coverage",{}) if isinstance(prior_events,dict) else {}
     for slug in sorted(leagues):
-        recent=prior_coverage.get(slug)=="ok" or any(f.get("league_slug")==slug for f in hist.values())
+        recent=prior_coverage.get(slug)=="backfill_complete"
         start=max(datetime(2025,12,1,tzinfo=timezone.utc),now-timedelta(days=14 if recent else 365))
         try:
             while start<now:
@@ -187,7 +187,7 @@ def run():
                     f=result(e,parse(e))
                     if f and datetime.fromisoformat(f["scheduled_time"])<now:hist[f["id"]]={**f,"league_slug":slug}
                 start=end
-            coverage[slug]="ok"
+            coverage[slug]="backfill_complete"
         except (RuntimeError,TimeoutError,ValueError) as exc:
             if str(exc).startswith(("HTTP 429:","HTTP 401:","HTTP 403:")):raise
             coverage[slug]="unavailable"
