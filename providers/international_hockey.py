@@ -18,7 +18,7 @@ def eligible(row):
     return True
 
 def discover_leagues():
-    catalog = rows(get("leagues", sport="hockey", all="true"))
+    catalog = rows(get("leagues", sport="ice-hockey", all="true"))
     leagues = {r["slug"]: {"name": competition_name(r["name"])} for r in catalog if eligible(r)}
     if not leagues:
         raise RuntimeError("No eligible international hockey competitions in provider catalog")
@@ -223,6 +223,91 @@ def projections(history,pending,now):
         g["model"]=g["projections"]["Full Game"]
     return validation
 
+def market_probabilities(model, market):
+    if not model:
+        return {}
+    joint=model["score_distribution"]
+    out={}
+    def probability(values):
+        return {"win":sum(p for v,p in values if v>0),
+                "push":sum(p for v,p in values if v==0),
+                "loss":sum(p for v,p in values if v<0)}
+    ml=market.get("moneyline")
+    if ml:
+        for side in ("away","home"):
+            if side in ml:
+                out["moneyline:"+side]=probability([((i-j) if side=="away" else (j-i),p) for i,j,p in joint])
+                if "draw" in ml:
+                    out["moneyline:"+side]["loss"]+=out["moneyline:"+side]["push"]
+                    out["moneyline:"+side]["push"]=0.0
+        if "draw" in ml:
+            out["moneyline:draw"]=probability([(1 if i==j else -1,p) for i,j,p in joint])
+    sp=market.get("spread")
+    if sp:
+        for side in ("away","home"):
+            out["spread:"+side]=probability([((i-j if side=="away" else j-i)+sp[side+"_line"],p) for i,j,p in joint])
+    total=market.get("total")
+    if total:
+        for side in ("over","under"):
+            out["total:"+side]=probability([((i+j-total["line"])*(1 if side=="over" else -1),p) for i,j,p in joint])
+    return out
+
+def parse_hockey_quotes(book, markets):
+    from providers.nba import nba_live_markets as api
+    from providers.nhl.live_markets import hockey_markets
+    result={}
+    for row in markets:
+        if not isinstance(row,dict):continue
+        name=api.market_name(row).lower()
+        if re.search(r"alternate|alternative|player|team total|team goals|shootout|overtime only|correct score|race to|\balt\b",name):continue
+        period=None
+        for i,word,ordinal in ((1,"first","1st"),(2,"second","2nd"),(3,"third","3rd")):
+            if re.search(rf"\b(?:{i}|{word}|{ordinal})\s*(?:period|per|prd)\b|\b(?:period|per|prd)\s*{i}\b|\b(?:p{i}|{i}p)\b",name):
+                period="P"+str(i);break
+        regulation=bool(re.search(r"regulation|60\s*(?:min|minute)|3\s*[- ]?way|three\s*[- ]?way|1x2",name))
+        three=bool(re.search(r"3\s*[- ]?way|three\s*[- ]?way|1x2",name))
+        if three or any(any(k in x and x[k] not in (None,"") for k in ("draw","tie","drawOdds")) for x in api.rows(row) if isinstance(x,dict)):
+            if not (three or re.search(r"money.?line|winner|result|\bml\b",name)):continue
+            for x in api.rows(row):
+                prices={s:api.american(api.first(x,*keys)) for s,keys in (("away",("away","awayOdds","away_odds")),("home",("home","homeOdds","home_odds")),("draw",("draw","tie","drawOdds")))}
+                if all(v is not None for v in prices.values()):
+                    result.setdefault(period or "Regulation",{}).setdefault("moneyline",prices)
+                    break
+            continue
+        # Unqualified full-game markets have ambiguous settlement in international leagues.
+        if not period and not regulation and not re.search(r"includ\w*\s*(?:ot|overtime)|incl\.?\s*(?:ot|overtime)|\bwith overtime\b",name):continue
+        if re.search(r"exclud\w*\s*(?:ot|overtime)|without overtime",name):regulation=True
+        converted=hockey_markets([row])
+        full,parts=api.parse_team(book,converted)
+        parsed=parts.get("Q"+period[-1],{}) if period else full
+        target=result.setdefault(period or ("Regulation" if regulation else "Full Game"),{})
+        for kind in ("moneyline","spread","total"):
+            value=parsed.get(kind)
+            if value and kind not in target:target[kind]=value
+    return {p:{"bookmaker":book,**m} for p,m in result.items() if m}
+
+def refresh_markets(pending,now):
+    from providers.bookmakers import configured_books
+    from providers.odds_bulk import fetch_many
+    from providers.nba import nba_live_markets as api
+    day=now.date().isoformat()
+    future=[g for g in pending.values() if datetime.fromisoformat(g["game_datetime_utc"])>now]
+    next_day=min((g["game_date"] for g in future if g["game_date"]>day),default=None)
+    active={g["game_id"]:g for g in future if g["game_date"] in (day,next_day)}
+    if not active:return
+    books=configured_books()
+    snapshots=fetch_many(active,lambda eid:get("odds",eventId=eid,bookmakers=",".join(books)),lambda ids:get("odds/multi",eventIds=",".join(ids),bookmakers=",".join(books)),workers=3)
+    for gid,g in active.items():
+        item=snapshots.get(gid,{})
+        quotes={}
+        if isinstance(item,dict) and str(item.get("id",item.get("eventId","")))==gid and item.get("status") in (None,"pending"):
+            for book,markets in api.bookmaker_items(item,books):
+                for period,market in parse_hockey_quotes(book,markets).items():
+                    quotes.setdefault(period,[]).append({**market,"probabilities":market_probabilities(g.get("projections",{}).get(period),market)})
+        g["market_quotes"]=quotes
+        g["markets"]={p:ms[0] for p,ms in quotes.items() if ms}
+        g["market"]=g["markets"].get("Full Game",{})
+
 def run():
     now = datetime.now(CT)
     today = now.date()
@@ -237,7 +322,7 @@ def run():
         try:
             while start <= today:
                 end = min(today, start+timedelta(days=29))
-                for raw in rows(get("historical/events", sport="hockey", league=slug, **{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"})):
+                for raw in rows(get("historical/events", sport="ice-hockey", league=slug, **{"from":start.isoformat()+"T00:00:00Z","to":(end+timedelta(days=1)).isoformat()+"T00:00:00Z"})):
                     game = completed(raw, normalize_event(raw, slug, meta), now) if isinstance(raw, dict) else None
                     if game:
                         history[game["game_id"]] = game
@@ -247,7 +332,7 @@ def run():
             print("Historical refresh failed", slug, type(exc).__name__, flush=True)
         try:
             fresh = {}
-            for raw in rows(get("events", sport="hockey", league=slug, status="pending", **{"from":now.astimezone(timezone.utc).isoformat(),"to":(now+timedelta(days=30)).astimezone(timezone.utc).isoformat()})):
+            for raw in rows(get("events", sport="ice-hockey", league=slug, status="pending", **{"from":now.astimezone(timezone.utc).isoformat(),"to":(now+timedelta(days=30)).astimezone(timezone.utc).isoformat()})):
                 game = normalize_event(raw, slug, meta)
                 if game and raw.get("status") == "pending" and datetime.fromisoformat(game["game_datetime_utc"]) > now:
                     fresh[game["game_id"]] = game
@@ -263,6 +348,7 @@ def run():
     # Retain today's previously discovered fixtures after puck drop.
     pending.update({k:g for k,g in old_schedule.items() if g["league_slug"] in leagues and g["game_date"] == today.isoformat() and datetime.fromisoformat(g["game_datetime_utc"]) <= now and k not in pending})
     validation = projections(history, pending, now)
+    refresh_markets(pending, now)
     save(DEST/"validation.json", validation)
     save(DEST/"teams.json", team_statistics(history, pending, today))
     save(DEST/"history.json", history)
