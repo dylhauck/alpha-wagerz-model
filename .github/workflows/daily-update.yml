@@ -25,7 +25,7 @@ jobs:
       # Limit concurrent providers on the shared Odds-API.io account.
       max-parallel: 3
       matrix:
-        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls, international-baseball, international-soccer, international-basketball, international-boxing]
+        sport: [nba, nfl, nhl, mlb, ufc, wnba, ncaa-basketball, ncaa-football, ncaa-baseball, mls, international-baseball, international-soccer, international-basketball, international-boxing, international-hockey]
     env:
       SPORT: ${{ matrix.sport }}
       ALPHA_WAGERZ_STRICT_SPORT: '1'
@@ -450,6 +450,43 @@ jobs:
         run: |
           python -m unittest providers.test_international_boxing providers.test_boxing_projections providers.test_boxing_free
           python -u -m providers.international_boxing
+
+      - name: Run International Hockey and verify feed contracts
+        if: matrix.sport == 'international-hockey'
+        working-directory: alpha-wagerz-model
+        run: |
+          python -m compileall -q providers/international_hockey.py
+          python -u -m providers.international_hockey
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('../alpha-wagerz-web/public/data/international/hockey')
+          def load(name):
+              p=root/(name+'.json')
+              assert p.stat().st_size <= 12*1024*1024, f'Feed exceeds edge limit: {name}'
+              return json.loads(p.read_text())
+          assert load('coverage')['leagues']
+          assert isinstance(load('teams')['teams'],list)
+          for name in ('archive','history','tickets','validation'):
+              assert isinstance(load(name),dict)
+          for gid,g in load('schedule').items():
+              assert gid==g['game_id']
+              for m in g.get('projections',{}).values():
+                  if m:
+                      assert abs(sum(m[k] for k in ('away_win_probability','home_win_probability','draw_probability'))-100)<.001
+          for slate in load('picks').values():
+              for groups in slate.values():
+                  for category,tickets in groups.items():
+                      assert len(tickets)<=6
+                      for t in tickets:
+                          legs=t['legs']
+                          assert len({l['game_id'] for l in legs})==len(legs)
+                          assert len({l['bookmaker'] for l in legs})==1
+                          if category.startswith('straight:'):
+                              assert len(legs)==1 and t['odds']>=-150
+                          else:
+                              assert 3<=len(legs)<=20 and t['odds']>=(10000 if category.startswith('lotto:') else 500)
+          PY
 
       - name: Run International Basketball
         if: matrix.sport == 'international-basketball'
