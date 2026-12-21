@@ -131,6 +131,98 @@ def team_statistics(history, pending, today):
             "rating_basis":"provider final scores; league-relative, 100 average, lower defensive rating is better",
             "current_season":today.year,"last_season":today.year-1,"teams":list(teams.values())}
 
+def forecast(game, prior, period):
+    import math
+    rows = [g for g in prior if period in g["scores"]]
+    if len(rows)<30:
+        return None
+    means = [sum(g["scores"][period][j] for g in rows)/len(rows) for j in (0,1)]
+    if min(means)<=0:
+        return None
+    baseline = sum(means)/2
+    def strength(tid):
+        samples = []
+        for g in rows:
+            for j,side in enumerate(("away","home")):
+                if g[side+"_team_id"]==tid:
+                    a,b=g["scores"][period][j],g["scores"][period][1-j]
+                    samples.append((a,b,means[j],means[1-j]))
+        if len(samples)<5:
+            return None
+        samples=samples[-25:]
+        weights=[0.96**(len(samples)-1-i) for i in range(len(samples))]
+        return tuple((sum(w*s[j] for w,s in zip(weights,samples))+10*baseline)/
+                     (sum(w*s[j+2] for w,s in zip(weights,samples))+10*baseline) for j in (0,1))
+    a,h = strength(game["away_team_id"]),strength(game["home_team_id"])
+    if a is None or h is None:
+        return None
+    rates=[means[0]*a[0]*h[1],means[1]*h[0]*a[1]]
+    def poisson(rate):
+        p=[math.exp(-rate)]
+        for k in range(1,max(25,int(rate+12*math.sqrt(rate))+1)):
+            p.append(p[-1]*rate/k)
+        return [v/sum(p) for v in p]
+    pa,ph=map(poisson,rates)
+    joint=[(i,j,x*y) for i,x in enumerate(pa) for j,y in enumerate(ph)]
+    # Full-game scores are provider finals, not regulation scores. Estimate
+    # the allocation of tied Poisson outcomes using observed extra-time wins.
+    if period=="Full Game":
+        extra=[g for g in rows if "Regulation" in g["scores"] and g["scores"]["Regulation"][0]==g["scores"]["Regulation"][1] and g["scores"][period][0]!=g["scores"][period][1]]
+        if len(extra)<10:
+            return None
+        home_extra=(sum(g["scores"][period][1]>g["scores"][period][0] for g in extra)+5)/(len(extra)+10)
+        # Use regulation scoring rates for the underlying distribution, then
+        # allocate tied games to a one-goal final margin.
+        regulation=forecast(game,prior,"Regulation")
+        if regulation is None:
+            return None
+        joint=[]
+        for i,j,p in regulation["score_distribution"]:
+            if i==j:
+                joint.extend([(i+1,j,p*(1-home_extra)),(i,j+1,p*home_extra)])
+            else:
+                joint.append((i,j,p))
+    away=sum(p for i,j,p in joint if i>j)
+    home=sum(p for i,j,p in joint if j>i)
+    draw=sum(p for i,j,p in joint if i==j)
+    ag=sum(i*p for i,j,p in joint);hg=sum(j*p for i,j,p in joint)
+    margin=hg-ag;total=ag+hg
+    return {"away_projected_goals":ag,"home_projected_goals":hg,"projected_total":total,
+            "away_margin":-margin,"home_margin":margin,
+            "away_win_probability":100*away,"home_win_probability":100*home,"draw_probability":100*draw,
+            "margin_sd":math.sqrt(sum(p*(j-i-margin)**2 for i,j,p in joint)),
+            "total_sd":math.sqrt(sum(p*(i+j-total)**2 for i,j,p in joint)),
+            "score_distribution":joint,"training_games":len(rows)}
+
+def projections(history,pending,now):
+    from collections import defaultdict
+    periods=("Full Game","Regulation","P1","P2","P3")
+    groups=defaultdict(list)
+    for g in sorted(history.values(),key=lambda g:g["game_datetime_utc"]):
+        if g["game_date"]<now.date().isoformat():
+            groups[g["league_slug"]].append(g)
+    validation={}
+    for slug, games in groups.items():
+        metrics={p:{"games":0,"brier_sum":0.0,"total_error_sum":0.0} for p in periods}
+        for g in games[-100:]:
+            prior=[x for x in games if x["game_date"]<g["game_date"]]
+            for p in periods:
+                if p not in g["scores"]:continue
+                m=forecast(g,prior,p)
+                if m is None:continue
+                a,h=g["scores"][p]
+                z=metrics[p];z["games"]+=1
+                z["brier_sum"]+=sum((m[k]/100-v)**2 for k,v in (("away_win_probability",int(a>h)),("home_win_probability",int(h>a)),("draw_probability",int(a==h))))
+                z["total_error_sum"]+=abs(m["projected_total"]-a-h)
+        validation[slug]={p:{"games":z["games"],"brier":z["brier_sum"]/z["games"] if z["games"] else None,"total_mae":z["total_error_sum"]/z["games"] if z["games"] else None} for p,z in metrics.items()}
+    for g in pending.values():
+        if datetime.fromisoformat(g["game_datetime_utc"])<=now:
+            continue
+        prior=groups[g["league_slug"]]
+        g["projections"]={p:forecast(g,prior,p) for p in periods}
+        g["model"]=g["projections"]["Full Game"]
+    return validation
+
 def run():
     now = datetime.now(CT)
     today = now.date()
@@ -170,6 +262,8 @@ def run():
         raise RuntimeError("No hockey history available")
     # Retain today's previously discovered fixtures after puck drop.
     pending.update({k:g for k,g in old_schedule.items() if g["league_slug"] in leagues and g["game_date"] == today.isoformat() and datetime.fromisoformat(g["game_datetime_utc"]) <= now and k not in pending})
+    validation = projections(history, pending, now)
+    save(DEST/"validation.json", validation)
     save(DEST/"teams.json", team_statistics(history, pending, today))
     save(DEST/"history.json", history)
     save(DEST/"schedule.json", pending)
