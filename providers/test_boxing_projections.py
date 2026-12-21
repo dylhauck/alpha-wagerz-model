@@ -80,7 +80,7 @@ class BoxingProjectionTests(unittest.TestCase):
         by={r['pick']:r for r in q}
         self.assertEqual(by['A Boxer -3.5']['probability'],None)
         self.assertIn('B Boxer +3.5',by)
-        self.assertEqual(by['A Boxer ML (2-way)']['probability'],None)
+        self.assertAlmostEqual(by['A Boxer ML (2-way)']['probability'], .5 / (1 - .05))
         self.assertEqual(by['A Boxer ML']['probability'],.5)
         self.assertEqual(by['Goes the distance — Yes']['probability'],.4)
         self.assertEqual(by['A Boxer by KO/TKO']['probability'],.3)
