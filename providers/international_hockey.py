@@ -72,6 +72,65 @@ def read(name):
     path = DEST / name
     return json.loads(path.read_text()) if path.exists() else {}
 
+def summarize_games(games):
+    n = len(games)
+    wins = sum(a>b for a,b,reg in games)
+    losses = sum(a<b for a,b,reg in games)
+    gf = sum(a for a,b,reg in games)
+    ga = sum(b for a,b,reg in games)
+    return {"games":n,"wins":wins,"losses":losses,"ties":n-wins-losses,
+            "goals_for":gf,"goals_against":ga,"goals_for_g":gf/n if n else None,
+            "goals_against_g":ga/n if n else None,"win_pct":100*wins/n if n else None,
+            "verified_extra_time_wins":sum(a>b and reg is not None and reg[0]==reg[1] for a,b,reg in games),
+            "verified_extra_time_losses":sum(a<b and reg is not None and reg[0]==reg[1] for a,b,reg in games),
+            "regulation_score_coverage":sum(reg is not None for a,b,reg in games)}
+
+def team_statistics(history, pending, today):
+    from collections import defaultdict
+    teams = {}
+    samples = defaultdict(list)
+    for g in sorted([*history.values(), *pending.values()], key=lambda g:g["game_datetime_utc"]):
+        for side in ("away","home"):
+            tid = g[side+"_team_id"]
+            t = teams.setdefault(tid, {"team_id":tid,"team_name":g[side+"_name"],
+                "league":g["league"],"league_slug":g["league_slug"],"seasons":{}})
+            if g.get(side+"_logo"):
+                t["logo"] = g[side+"_logo"]
+    for g in sorted(history.values(), key=lambda g:g["game_datetime_utc"]):
+        if g["game_date"] > today.isoformat():
+            continue
+        full = pair(dict(zip(("away","home"),g.get("scores",{}).get("Full Game",[]))))
+        if full is None:
+            continue
+        reg = g["scores"].get("Regulation")
+        for j,side in enumerate(("away","home")):
+            samples[g[side+"_team_id"]].append((g["game_date"],side,(full[j],full[1-j],reg)))
+    groups = defaultdict(list)
+    for tid,t in teams.items():
+        records = samples[tid]
+        t["recent_form"] = {str(n):summarize_games([x[2] for x in records[-n:]]) for n in (5,10)}
+        for year in (today.year-1,today.year):
+            subset = [x for x in records if x[0][:4]==str(year)]
+            if not subset:
+                continue
+            z = summarize_games([x[2] for x in subset])
+            z.update({side:summarize_games([x[2] for x in subset if x[1]==side]) for side in ("home","away")})
+            t["seasons"][str(year)] = z
+            groups[(t["league_slug"],year)].append(z)
+    for group in groups.values():
+        baseline = sum(z["goals_for"] for z in group)/sum(z["games"] for z in group)
+        for z in group:
+            # Shrink small samples toward the observed competition mean.
+            n = z["games"]
+            z["offensive_rating"] = (z["goals_for"]+10*baseline)/(n+10)/baseline*100 if baseline>0 and n>=5 else None
+            z["defensive_rating"] = (z["goals_against"]+10*baseline)/(n+10)/baseline*100 if baseline>0 and n>=5 else None
+            z["overall_rating"] = 100+z["offensive_rating"]-z["defensive_rating"] if z["offensive_rating"] is not None else None
+        for z in group:
+            z["observed_rank"] = 1+sum((x["win_pct"],x["goals_for_g"]-x["goals_against_g"])>(z["win_pct"],z["goals_for_g"]-z["goals_against_g"]) for x in group)
+    return {"standings_basis":"observed calendar-year results, not official standings",
+            "rating_basis":"provider final scores; league-relative, 100 average, lower defensive rating is better",
+            "current_season":today.year,"last_season":today.year-1,"teams":list(teams.values())}
+
 def run():
     now = datetime.now(CT)
     today = now.date()
@@ -111,6 +170,7 @@ def run():
         raise RuntimeError("No hockey history available")
     # Retain today's previously discovered fixtures after puck drop.
     pending.update({k:g for k,g in old_schedule.items() if g["league_slug"] in leagues and g["game_date"] == today.isoformat() and datetime.fromisoformat(g["game_datetime_utc"]) <= now and k not in pending})
+    save(DEST/"teams.json", team_statistics(history, pending, today))
     save(DEST/"history.json", history)
     save(DEST/"schedule.json", pending)
     save(DEST/"coverage.json", {"generated_at":now.isoformat(),"leagues":leagues,"coverage":coverage})
