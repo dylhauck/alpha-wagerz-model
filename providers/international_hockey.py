@@ -308,6 +308,120 @@ def refresh_markets(pending,now):
         g["markets"]={p:ms[0] for p,ms in quotes.items() if ms}
         g["market"]=g["markets"].get("Full Game",{})
 
+def hockey_candidates(game):
+    import math
+    best={}
+    for period,quotes in game.get("market_quotes",{}).items():
+        for quote in quotes:
+            for key,prob in quote.get("probabilities",{}).items():
+                kind,side=key.split(":")
+                market=quote.get(kind) or {}
+                price=market.get(side if kind=="moneyline" else side+"_odds")
+                line=0 if kind=="moneyline" else market.get(side+"_line" if kind=="spread" else "line")
+                if not isinstance(price,int) or isinstance(price,bool) or abs(price)<100 or not isinstance(line,(int,float)) or not math.isfinite(line):continue
+                # Avoid Asian quarter lines, whose split settlement is not modeled.
+                if kind!="moneyline" and line*2!=round(line*2):continue
+                w,p,l=(prob.get(k) for k in ("win","push","loss"))
+                if not all(isinstance(x,(int,float)) and math.isfinite(x) and 0<=x<=1.000000001 for x in (w,p,l)) or abs(w+p+l-1)>1e-6:continue
+                if w<=0 or l<=0:continue
+                decimal=1+price/100 if price>0 else 1+100/abs(price)
+                if w*(decimal-1)<=l:continue
+                name=game.get(side+"_name",side.title())
+                label=(name+" ML" if kind=="moneyline" else f"{name} {line:+g}" if kind=="spread" else f"{side.title()} {line:g}")
+                three=kind=="moneyline" and "draw" in market
+                ident=f'{game["game_id"]}:{period}:{kind}:{side}:{line}:{three}'
+                leg={"id":ident,"game_id":game["game_id"],"league":game["league"],"league_slug":game["league_slug"],
+                     "game":game["away_name"]+" @ "+game["home_name"],"period":period,"kind":kind,"side":side,
+                     "line":line,"pick":period+" "+label,"odds":price,"bookmaker":quote["bookmaker"],
+                     "probability":w,"push_probability":p,"three_way":three}
+                if ident not in best or price>best[ident]["odds"]:best[ident]=leg
+    return list(best.values())
+
+def hockey_tickets(games):
+    import math
+    legs=sorted([l for g in games for l in hockey_candidates(g)],key=lambda l:(-l["probability"],l["id"]))
+    def ticket(ls):
+        d=math.prod(1+l["odds"]/100 if l["odds"]>0 else 1+100/abs(l["odds"]) for l in ls)
+        return {"legs":ls,"odds":round(100*(d-1)) if d>=2 else round(-100/(d-1)),
+                "probability":math.prod(l["probability"] for l in ls),
+                "probability_basis":"independent game win estimate"}
+    out={}
+    for kind in ("moneyline","spread","total","combos"):
+        pool=[l for l in legs if kind=="combos" or l["kind"]==kind]
+        singles=[];seen=set()
+        for l in pool:
+            if l["odds"]>=-150 and l["game_id"] not in seen:
+                singles.append(ticket([l]));seen.add(l["game_id"])
+            if len(singles)==6:break
+        out["straight:"+kind]=singles
+        for typ,threshold in (("parlay",500),("lotto",10000)):
+            selected=[];seen=set()
+            # All legs must be available at the same sportsbook.
+            for book in sorted({l["bookmaker"] for l in pool}):
+                bp=[l for l in pool if l["bookmaker"]==book]
+                for start in range(min(len(bp),60)):
+                    batch=[];ids=set()
+                    for l in bp[start:]+bp[:start]:
+                        if l["game_id"] in ids:continue
+                        batch.append(l);ids.add(l["game_id"])
+                        if len(batch)>=3:
+                            t=ticket(batch[:]);key=tuple(sorted(x["id"] for x in batch))
+                            if t["odds"]>=threshold and key not in seen and (kind!="combos" or len({x["kind"] for x in batch})>1):
+                                selected.append(t);seen.add(key);break
+                        if len(batch)>=20:break
+                    if len(selected)>=6:break
+                if len(selected)>=6:break
+            out[typ+":"+kind]=selected
+    return out
+
+def settle_hockey(groups,history):
+    for tickets in groups.values():
+        for ticket in tickets:
+            for leg in ticket["legs"]:
+                score=history.get(leg["game_id"],{}).get("scores",{}).get(leg["period"])
+                if score is None:
+                    leg["grade"]="pending";continue
+                a,h=score;side=leg["side"];kind=leg["kind"]
+                margin=a-h if side=="away" else h-a
+                if kind=="moneyline":
+                    value=(1 if a==h else -1) if side=="draw" else (-1 if a==h and leg["three_way"] else margin)
+                elif kind=="spread":value=margin+leg["line"]
+                else:value=(a+h-leg["line"])*(1 if side=="over" else -1)
+                leg["grade"]="win" if value>0 else "loss" if value<0 else "push"
+            states=[l["grade"] for l in ticket["legs"]]
+            ticket["grade"]="loss" if "loss" in states else "pending" if "pending" in states else "push" if all(s=="push" for s in states) else "win"
+    return groups
+
+def build_picks(pending,history,now):
+    day=now.date().isoformat()
+    stored=read("tickets.json")
+    archive=read("archive.json")
+    for gid,g in pending.items():
+        if g.get("projections") and datetime.fromisoformat(g["game_datetime_utc"])>now:
+            archive[gid]=g
+    for gid,g in archive.items():
+        if gid in history:g["result"]=history[gid]["scores"]
+    cutoff=(now.date()-timedelta(days=120)).isoformat()
+    archive={gid:g for gid,g in archive.items() if g["game_date"]>=cutoff}
+    stored={d:v for d,v in stored.items() if d>=cutoff}
+    next_day=min((g["game_date"] for g in pending.values() if g["game_date"]>day),default=None)
+    previous=max((g["game_date"] for g in archive.values() if g["game_date"]<day and g.get("result")),default=None)
+    feed={}
+    for slate,date in (("current",day),("next",next_day),("previous",previous)):
+        feed[slate]={}
+        if not date:continue
+        games=[g for g in (archive.values() if slate=="previous" else pending.values()) if g["game_date"]==date]
+        for key in ("All",*sorted({g["league_slug"] for g in games})):
+            gs=[g for g in games if key=="All" or g["league_slug"]==key]
+            if not gs:continue
+            saved=stored.setdefault(date,{})
+            if slate!="previous" and all(datetime.fromisoformat(g["game_datetime_utc"])>now for g in gs):
+                saved[key]=hockey_tickets(gs)
+            feed[slate][key]=settle_hockey(json.loads(json.dumps(saved.get(key,{}))),history)
+    save(DEST/"archive.json",archive)
+    save(DEST/"tickets.json",stored)
+    save(DEST/"picks.json",feed)
+
 def run():
     now = datetime.now(CT)
     today = now.date()
@@ -349,6 +463,7 @@ def run():
     pending.update({k:g for k,g in old_schedule.items() if g["league_slug"] in leagues and g["game_date"] == today.isoformat() and datetime.fromisoformat(g["game_datetime_utc"]) <= now and k not in pending})
     validation = projections(history, pending, now)
     refresh_markets(pending, now)
+    build_picks(pending, history, now)
     save(DEST/"validation.json", validation)
     save(DEST/"teams.json", team_statistics(history, pending, today))
     save(DEST/"history.json", history)
