@@ -461,8 +461,20 @@ def run():
         raise RuntimeError("No hockey history available")
     # Retain today's previously discovered fixtures after puck drop.
     pending.update({k:g for k,g in old_schedule.items() if g["league_slug"] in leagues and g["game_date"] == today.isoformat() and datetime.fromisoformat(g["game_datetime_utc"]) <= now and k not in pending})
-    validation = projections(history, pending, now)
-    refresh_markets(pending, now)
+    # Freeze started fixtures at their last published pregame snapshot.
+    archived = read("archive.json")
+    for gid,g in archived.items():
+        if g.get("game_date") == today.isoformat() and datetime.fromisoformat(g["game_datetime_utc"]) <= now:
+            pending[gid] = dict(g)
+    started = {gid:g for gid,g in pending.items() if datetime.fromisoformat(g["game_datetime_utc"]) <= now}
+    future = {gid:g for gid,g in pending.items() if gid not in started}
+    validation = projections(history, future, now)
+    refresh_markets(future, now)
+    for gid,g in started.items():
+        if gid in history:
+            g["result"] = history[gid]["scores"]
+    pending.update(future)
+    pending.update(started)
     # Distributions are needed for market calculations only; do not persist bulky grids.
     for g in pending.values():
         for m in (g.get("projections") or {}).values():
