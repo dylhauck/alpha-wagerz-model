@@ -147,8 +147,9 @@ def forecast(game, prior, period):
                 if g[side+"_team_id"]==tid:
                     a,b=g["scores"][period][j],g["scores"][period][1-j]
                     samples.append((a,b,means[j],means[1-j]))
-        if len(samples)<5:
-            return None
+        # Shrink sparse team samples toward the observed league baseline.
+        if not samples:
+            return (1.0, 1.0)
         samples=samples[-25:]
         weights=[0.96**(len(samples)-1-i) for i in range(len(samples))]
         return tuple((sum(w*s[j] for w,s in zip(weights,samples))+10*baseline)/
@@ -168,8 +169,7 @@ def forecast(game, prior, period):
     # the allocation of tied Poisson outcomes using observed extra-time wins.
     if period=="Full Game":
         extra=[g for g in rows if "Regulation" in g["scores"] and g["scores"]["Regulation"][0]==g["scores"]["Regulation"][1] and g["scores"][period][0]!=g["scores"][period][1]]
-        if len(extra)<10:
-            return None
+        # Symmetric prior when observed extra-time outcomes are sparse.
         home_extra=(sum(g["scores"][period][1]>g["scores"][period][0] for g in extra)+5)/(len(extra)+10)
         # Use regulation scoring rates for the underlying distribution, then
         # allocate tied games to a one-goal final margin.
@@ -192,7 +192,8 @@ def forecast(game, prior, period):
             "away_win_probability":100*away,"home_win_probability":100*home,"draw_probability":100*draw,
             "margin_sd":math.sqrt(sum(p*(j-i-margin)**2 for i,j,p in joint)),
             "total_sd":math.sqrt(sum(p*(i+j-total)**2 for i,j,p in joint)),
-            "score_distribution":joint,"training_games":len(rows)}
+            "score_distribution":joint,"training_games":len(rows),
+            "team_training_games":{side:sum(game[side+"_team_id"] in (g["away_team_id"],g["home_team_id"]) for g in rows) for side in ("away","home")}}
 
 def projections(history,pending,now):
     from collections import defaultdict
@@ -221,6 +222,7 @@ def projections(history,pending,now):
         prior=groups[g["league_slug"]]
         g["projections"]={p:forecast(g,prior,p) for p in periods}
         g["model"]=g["projections"]["Full Game"]
+        g["projection_diagnostics"]={p:("available" if m else "insufficient league scoring or regulation history") for p,m in g["projections"].items()}
     return validation
 
 def market_probabilities(model, market):
@@ -286,7 +288,7 @@ def parse_hockey_quotes(book, markets):
             if value and kind not in target:target[kind]=value
     return {p:{"bookmaker":book,**m} for p,m in result.items() if m}
 
-def refresh_markets(pending,now):
+def refresh_markets(pending,now,previous=None):
     from providers.bookmakers import configured_books
     from providers.odds_bulk import fetch_many
     from providers.nba import nba_live_markets as api
@@ -304,8 +306,31 @@ def refresh_markets(pending,now):
             for book,markets in api.bookmaker_items(item,books):
                 for period,market in parse_hockey_quotes(book,markets).items():
                     quotes.setdefault(period,[]).append({**market,"probabilities":market_probabilities(g.get("projections",{}).get(period),market)})
+        old=(previous or {}).get(gid,{})
+        # Preserve missing book/market combinations from the last pregame snapshot.
+        for period,markets in old.get("market_quotes",{}).items():
+            current=quotes.setdefault(period,[])
+            for market in markets:
+                existing=next((m for m in current if m.get("bookmaker")==market.get("bookmaker")),None)
+                if existing is None:
+                    current.append(dict(market))
+                else:
+                    for kind in ("moneyline","spread","total"):
+                        if kind in market and kind not in existing:existing[kind]=market[kind]
+            for market in current:
+                market["probabilities"]=market_probabilities(g.get("projections",{}).get(period),market)
         g["market_quotes"]=quotes
-        g["markets"]={p:ms[0] for p,ms in quotes.items() if ms}
+        g["markets"]={}
+        for period,markets in quotes.items():
+            combined={"probabilities":{},"market_bookmakers":{}}
+            for market in markets:
+                for kind in ("moneyline","spread","total"):
+                    if kind in market and kind not in combined:
+                        combined[kind]=market[kind]
+                        combined["market_bookmakers"][kind]=market.get("bookmaker")
+                        combined["probabilities"].update({k:v for k,v in market.get("probabilities",{}).items() if k.startswith(kind+":")})
+            if combined["market_bookmakers"]:g["markets"][period]=combined
+        g["market_diagnostics"]={p:[k for k in ("moneyline","spread","total") if k not in g["markets"].get(p,{})] for p in ("Full Game","Regulation","P1","P2","P3")}
         g["market"]=g["markets"].get("Full Game",{})
 
 def hockey_candidates(game):
@@ -469,7 +494,7 @@ def run():
     started = {gid:g for gid,g in pending.items() if datetime.fromisoformat(g["game_datetime_utc"]) <= now}
     future = {gid:g for gid,g in pending.items() if gid not in started}
     validation = projections(history, future, now)
-    refresh_markets(future, now)
+    refresh_markets(future, now, {**archived, **old_schedule})
     for gid,g in started.items():
         if gid in history:
             g["result"] = history[gid]["scores"]
