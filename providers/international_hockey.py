@@ -29,7 +29,7 @@ def discover_leagues():
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
-from providers.international_baseball import CT, event, final, save, norm
+from providers.international_baseball import CT, event, final, norm
 from providers.international_basketball import pair, attach_metadata
 
 DEST = Path(__file__).resolve().parents[2] / "alpha-wagerz-web/public/data/international/hockey"
@@ -67,6 +67,14 @@ def completed(raw, game, now):
             if score is not None:
                 game.setdefault("reported_extra_periods", {})[key] = score
     return game
+
+def save(path, data):
+    """Write compact hockey feeds atomically without changing their schema."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
+    print(f"Hockey feed {path.name}: {path.stat().st_size:,} bytes", flush=True)
 
 def read(name):
     path = DEST / name
@@ -443,7 +451,19 @@ def build_picks(pending,history,now):
             if slate!="previous" and all(datetime.fromisoformat(g["game_datetime_utc"])>now for g in gs):
                 saved[key]=hockey_tickets(gs)
             feed[slate][key]=settle_hockey(json.loads(json.dumps(saved.get(key,{}))),history)
-    save(DEST/"archive.json",archive)
+    # Historical snapshots need display markets, not every bookmaker quote.
+    # Keep upcoming snapshots intact for pregame market recovery.
+    compact_archive = {}
+    for gid, game in archive.items():
+        snapshot = dict(game)
+        if snapshot["game_date"] < day:
+            snapshot.pop("market_quotes", None)
+            snapshot.pop("model", None)  # Full Game is already in projections.
+            snapshot.pop("market", None)  # Full Game is already in markets.
+            snapshot.pop("projection_diagnostics", None)
+            snapshot.pop("market_diagnostics", None)
+        compact_archive[gid] = snapshot
+    save(DEST/"archive.json",compact_archive)
     save(DEST/"tickets.json",stored)
     save(DEST/"picks.json",feed)
 
